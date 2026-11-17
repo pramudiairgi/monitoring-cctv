@@ -5,8 +5,6 @@ namespace App\Providers\Filament;
 use App\Filament\Widgets\CategoryStatusWidget;
 use App\Filament\Widgets\OfflineCamerasWidget;
 use App\Filament\Widgets\PatrolStatsWidget;
-use App\Filament\Widgets\PatrolHistoryWidget;
-use App\Filament\Widgets\StreamHealthWidget;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -37,10 +35,10 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->profile()
-            ->brandName('PATROLI')
-            ->brandLogo('/svg/logo1.webp')
-            ->brandLogoHeight('5rem')
-            ->favicon('/favicon.png')
+            ->brandName('POLDA JATENG')
+            ->brandLogo('/svg/logo.svg')
+            ->brandLogoHeight('3rem')
+            ->favicon('/svg/logo.svg')
             ->colors([
                 'primary' => Color::Emerald,
                 'info' => Color::Cyan,
@@ -64,8 +62,6 @@ class AdminPanelProvider extends PanelProvider
                 PatrolStatsWidget::class,
                 CategoryStatusWidget::class,
                 OfflineCamerasWidget::class,
-                PatrolHistoryWidget::class,
-                StreamHealthWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,

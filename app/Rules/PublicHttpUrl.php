@@ -63,7 +63,8 @@ class PublicHttpUrl implements ValidationRule
         // must be a public address. Unresolvable hosts are rejected.
         $ips = gethostbynamel($host) ?: [];
 
-        $aaaaRecords = dns_get_record($host, DNS_AAAA);
+        // Suppress DNS errors - temporary failures should not crash validation
+        $aaaaRecords = @dns_get_record($host, DNS_AAAA);
         if (is_array($aaaaRecords)) {
             foreach ($aaaaRecords as $record) {
                 if (! empty($record['ipv6'])) {

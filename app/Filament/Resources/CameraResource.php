@@ -91,28 +91,9 @@ class CameraResource extends Resource
                     ->rule(new PublicHttpUrl)
                     ->maxLength(255),
 
-                TextInput::make('adaptive_url')
-                    ->url()
-                    ->rule(new PublicHttpUrl)
-                    ->maxLength(255)
-                    ->helperText('URL _adaptive.m3u8 (optional)'),
-
                 Select::make('category_id')
                     ->relationship('category', 'name')
                     ->required(),
-
-                Select::make('status')
-                    ->options([
-                        'online' => 'Online',
-                        'offline' => 'Offline',
-                    ])
-                    ->required()
-                    ->default('online'),
-
-                Toggle::make('maintenance')
-                    ->label('Maintenance Mode')
-                    ->helperText('When enabled, the camera will be skipped by the status checker and not automatically updated.')
-                    ->default(false),
 
                 TextInput::make('order')
                     ->numeric()
@@ -166,17 +147,9 @@ class CameraResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('status')
-                    ->label('Status')
-                    ->options([
-                        'online' => 'Online',
-                        'offline' => 'Offline',
-                    ]),
                 SelectFilter::make('category_id')
                     ->label('Category')
                     ->relationship('category', 'name'),
-                TernaryFilter::make('maintenance')
-                    ->label('Maintenance Mode'),
             ])
             ->recordActions([
                 EditAction::make(),
@@ -195,42 +168,9 @@ class CameraResource extends Resource
                     ->action(fn (Camera $record, array $data) => $record->update(['order' => $data['order']]))
                     ->color('info')
                     ->requiresConfirmation(),
-                Action::make('toggleStatus')
-                    ->icon(fn (Camera $record): string => $record->status === 'online' ? 'heroicon-m-x-mark' : 'heroicon-m-check')
-                    ->label(fn (Camera $record): string => $record->status === 'online' ? 'Set Offline' : 'Set Online')
-                    ->action(fn (Camera $record) => $record->update([
-                        'status' => $record->status === 'online' ? 'offline' : 'online',
-                        'maintenance' => $record->status === 'online',
-                    ]))
-                    ->color(fn (Camera $record): string => $record->status === 'online' ? 'danger' : 'success'),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    BulkAction::make('setOnline')
-                        ->label('Set Online')
-                        ->icon('heroicon-m-check-circle')
-                        ->color('success')
-                        ->action(fn (Collection $records) => $records->each(fn ($record) => $record->update([
-                            'status' => 'online',
-                            'maintenance' => false,
-                        ])))
-                        ->requiresConfirmation(),
-                    BulkAction::make('setOffline')
-                        ->label('Set Offline')
-                        ->icon('heroicon-m-x-circle')
-                        ->color('danger')
-                        ->action(fn (Collection $records) => $records->each(fn ($record) => $record->update([
-                            'status' => 'offline',
-                        ])))
-                        ->requiresConfirmation(),
-                    BulkAction::make('setMaintenance')
-                        ->label('Set Maintenance')
-                        ->icon('heroicon-m-wrench')
-                        ->color('warning')
-                        ->action(fn (Collection $records) => $records->each(fn ($record) => $record->update([
-                            'maintenance' => true,
-                        ])))
-                        ->requiresConfirmation(),
                     DeleteBulkAction::make(),
                 ]),
             ]);

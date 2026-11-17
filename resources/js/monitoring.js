@@ -501,7 +501,7 @@ async function pollLocalJson() {
     _polling = true;
     const newCameras = [];
     try {
-        const res = await fetch("/cameras.json", { priority: "low" });
+        const res = await fetch(`/cameras.json?t=${Date.now()}`, { priority: "low" });
         if (!res.ok) return;
         const data = await res.json();
 

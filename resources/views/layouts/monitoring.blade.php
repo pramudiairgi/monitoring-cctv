@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#052e2b">
   <meta name="description" content="PATROLI — live CCTV monitoring dashboard.">
   <title>PATROLI — Monitoring CCTV</title>
-  <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="apple-touch-icon" href="/favicon.png">
+<link rel="icon" type="image/svg+xml" href="/svg/logo.svg">
+    <link rel="apple-touch-icon" href="/svg/logo.svg">
   <link rel="preconnect" href="https://livepantau.semarangkota.go.id">
   <link rel="preconnect" href="https://media.pcctabessmg.xyz:5443">
   <link rel="dns-prefetch" href="https://livepantau.semarangkota.go.id">
