@@ -10,17 +10,18 @@ class Camera extends Model
 {
     use HasFactory;
 
-protected $fillable = [
+    protected $fillable = [
         'name',
         'stream_url',
+        'adaptive_url',
         'target_url',
         'category_id',
+        'status',
         'order',
     ];
 
     protected $casts = [
         'status' => 'string',
-        'maintenance' => 'boolean',
     ];
 
     public function category(): BelongsTo

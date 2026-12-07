@@ -27,7 +27,7 @@ class PatrolAlertCommand extends Command
         }
 
         $patrolCameras = Camera::where('category_id', $patrolCategoryId)->get();
-        $offlineCameras = $patrolCameras->where('status', 'offline')->where('maintenance', false);
+        $offlineCameras = $patrolCameras->where('status', 'offline');
         $onlineCount = $patrolCameras->where('status', 'online')->count();
         $offlineCount = $offlineCameras->count();
         $totalPatrol = $patrolCameras->count();

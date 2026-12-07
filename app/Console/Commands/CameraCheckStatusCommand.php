@@ -6,8 +6,10 @@ use App\Models\Camera;
 use App\Models\Category;
 use App\Models\PatrolLog;
 use App\Models\Setting;
+use App\Rules\PublicHttpUrl;
 use App\Services\CameraExport;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 class CameraCheckStatusCommand extends Command
@@ -21,16 +23,17 @@ class CameraCheckStatusCommand extends Command
         // Sync URLs from API if --sync flag is used
         if ($this->option('sync')) {
             $this->info('Fetching camera data from API...');
-            
+
             $response = Http::timeout(10)->get('https://api.pcctabessmg.xyz/live-stream/data.json');
-            
-            if (!$response->successful()) {
-                $this->error('Failed to fetch from API: ' . $response->status());
+
+            if (! $response->successful()) {
+                $this->error('Failed to fetch from API: '.$response->status());
+
                 return Command::FAILURE;
             }
 
             $apiData = $response->json();
-            $this->info("Fetched " . count($apiData) . " streams from API");
+            $this->info('Fetched '.count($apiData).' streams from API');
 
             // Get or create categories
             $patrolCategory = Category::firstOrCreate(['slug' => 'patroli', 'name' => 'Live Patroli']);
@@ -46,9 +49,11 @@ class CameraCheckStatusCommand extends Command
                 parse_str(parse_url($item['link'], PHP_URL_QUERY), $query);
                 $streamId = $query['name'] ?? null;
 
-                if (!$streamId) continue;
+                if (! $streamId) {
+                    continue;
+                }
 
-                $streamUrl = "https://media.pcctabessmg.xyz:5443/LiveApp/streams/${streamId}.m3u8";
+                $streamUrl = "https://media.pcctabessmg.xyz:5443/LiveApp/streams/{$streamId}.m3u8";
                 $targetUrl = $streamUrl;
 
                 // Determine category
@@ -117,6 +122,7 @@ class CameraCheckStatusCommand extends Command
 
         if ($cameras->isEmpty()) {
             $this->warn('No cameras found.');
+
             return Command::SUCCESS;
         }
 
@@ -134,15 +140,30 @@ class CameraCheckStatusCommand extends Command
             $oldStatus = $camera->status;
             $newStatus = $oldStatus;
 
-            try {
-                $response = Http::timeout(10)->withoutRedirecting()->get($camera->stream_url, ['Range' => 'bytes=0-1']);
-                if ($response->successful() || $response->status() === 302) {
+            $failureKey = "camera-check-fails:{$camera->id}";
+
+            if (! PublicHttpUrl::isAllowed($camera->stream_url)) {
+                $newStatus = 'offline';
+            } else {
+                try {
+                    $response = Http::timeout(10)
+                        ->withoutRedirecting()
+                        ->withHeaders(['Range' => 'bytes=0-1'])
+                        ->get($camera->stream_url);
+
+                    $online = $response->successful() || $response->status() === 302;
+                } catch (\Exception $e) {
+                    $online = false;
+                }
+
+                if ($online) {
+                    Cache::forget($failureKey);
                     $newStatus = 'online';
                 } else {
-                    $newStatus = 'offline';
+                    $failures = (int) Cache::get($failureKey, 0) + 1;
+                    Cache::put($failureKey, $failures, now()->addMinutes(10));
+                    $newStatus = $failures >= 2 ? 'offline' : $oldStatus;
                 }
-            } catch (\Exception $e) {
-                $newStatus = 'offline';
             }
 
             $statusChanged = $oldStatus !== $newStatus;

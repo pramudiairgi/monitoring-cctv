@@ -22,7 +22,6 @@ class PatrolStatsWidget extends StatsOverviewWidget
         $total = Camera::count();
         $online = Camera::where('status', 'online')->count();
         $offline = Camera::where('status', 'offline')->count();
-        $maintenance = Camera::where('maintenance', true)->count();
         $prioritySlug = strtolower((string) Setting::get('playback_priority_category', 'patroli'));
         $patrolCategoryId = Category::where('slug', $prioritySlug)->value('id');
         $patrolOnline = $patrolCategoryId
@@ -47,11 +46,6 @@ class PatrolStatsWidget extends StatsOverviewWidget
                 ->descriptionIcon('heroicon-m-exclamation-triangle')
                 ->icon('heroicon-o-exclamation-triangle')
                 ->color('danger'),
-            Stat::make('Maintenance', $maintenance)
-                ->description('Under maintenance')
-                ->descriptionIcon('heroicon-m-wrench-screwdriver')
-                ->icon('heroicon-o-wrench-screwdriver')
-                ->color('warning'),
             Stat::make('Patrol Online', $patrolOnline)
                 ->description('Patrol category')
                 ->descriptionIcon('heroicon-m-shield-check')

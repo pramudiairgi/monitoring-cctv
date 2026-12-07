@@ -3,9 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\Camera;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 
@@ -20,7 +18,7 @@ class OfflineCamerasWidget extends TableWidget
         return $table
             ->query(
                 Camera::query()
-                    ->where(fn ($q) => $q->where('status', 'offline')->orWhere('maintenance', true))
+                    ->where('status', 'offline')
                     ->orderBy('category_id')
                     ->orderBy('name')
             )
@@ -39,10 +37,6 @@ class OfflineCamerasWidget extends TableWidget
                         'offline' => 'danger',
                         default => 'gray',
                     })
-                    ->sortable(),
-                IconColumn::make('maintenance')
-                    ->label('Maintenance')
-                    ->boolean()
                     ->sortable(),
                 TextColumn::make('updated_at')
                     ->label('Last Updated')

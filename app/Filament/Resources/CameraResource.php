@@ -9,22 +9,17 @@ use App\Models\Camera;
 use App\Models\User;
 use App\Rules\PublicHttpUrl;
 use Filament\Actions\Action;
-use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 class CameraResource extends Resource
@@ -125,13 +120,6 @@ class CameraResource extends Resource
                         'offline' => 'Offline',
                     })
                     ->sortable(),
-
-                IconColumn::make('maintenance')
-                    ->boolean()
-                    ->color(fn (bool $state): string => $state ? 'warning' : 'success')
-                    ->label('Maintenance')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('order')
                     ->toggleable(isToggledHiddenByDefault: true),
