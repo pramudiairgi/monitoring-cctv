@@ -8,13 +8,18 @@ use Illuminate\Contracts\Validation\ValidationRule;
 /**
  * SSRF guard for camera stream URLs.
  *
- * All stream URLs are public domains — no local IPs exist in this fleet —
- * so blanket rejection of private/reserved IPs is safe and no allowlist
- * is needed.
+ * In production all stream URLs are public domains, so blanket rejection of
+ * private/reserved IPs is safe and no allowlist is needed.
  *
  * A URL is allowed only when it uses the http/https scheme, its host
  * resolves to at least one IP address, and every resolved IP is a
  * public address (no private or reserved ranges).
+ *
+ * Local exemption: when the application runs in the `local` environment, a
+ * well-formed http(s) URL is accepted regardless of the resolved address, so
+ * loopback/LAN stream origins (e.g. a MediaMTX instance on 127.0.0.1:8888)
+ * can be tested. The exemption is gated on APP_ENV and never applies outside
+ * local development.
  */
 class PublicHttpUrl implements ValidationRule
 {
@@ -48,6 +53,12 @@ class PublicHttpUrl implements ValidationRule
         $host = $parts['host'] ?? '';
         if ($host === '') {
             return false;
+        }
+
+        // Local development: allow loopback/LAN origins so a local MediaMTX
+        // pipeline can be validated. Never applies outside APP_ENV=local.
+        if (app()->environment('local')) {
+            return true;
         }
 
         // Literal IP host: must be a public address.
