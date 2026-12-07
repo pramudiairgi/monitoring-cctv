@@ -10,31 +10,6 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_DB: cctv_monitoring
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd redis-cli ping
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -43,7 +18,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo_pgsql, mbstring, exif, pcntl, bcmath, gd, soap, intl, redis
+          extensions: mbstring, exif, pcntl, bcmath, gd, soap, intl, redis, sqlite3, pdo_sqlite
           coverage: xdebug
 
       - name: Install Composer dependencies
@@ -54,16 +29,6 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate
-
-      - name: Set up database
-        env:
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: cctv_monitoring
-          DB_USERNAME: postgres
-          DB_PASSWORD: postgres
-        run: |
-          php artisan migrate:fresh --seed
 
       - name: Run tests with coverage
         env:
