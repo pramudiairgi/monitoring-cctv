@@ -67,16 +67,9 @@ jobs:
 
       - name: Run tests with coverage
         env:
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: cctv_monitoring
-          DB_USERNAME: postgres
-          DB_PASSWORD: postgres
-          CACHE_STORE: redis
+          CACHE_STORE: array
           QUEUE_CONNECTION: sync
           SESSION_DRIVER: array
-          REDIS_HOST: 127.0.0.1
         run: |
           ./vendor/bin/pint --test
           ./vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml
