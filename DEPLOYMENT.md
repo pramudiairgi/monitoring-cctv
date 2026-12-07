@@ -52,7 +52,7 @@ php artisan key:generate
 # 5. Set up database
 sudo -u postgres createdb cctv_monitoring
 php artisan migrate --force
-php artisan db:seed --force
+php artisan db:seed --force   # fresh install only; deploys never seed
 
 # 6. Set permissions
 sudo chown -R www-data:www-data storage bootstrap/cache
@@ -88,7 +88,7 @@ The repository includes automated CI/CD pipelines:
 ### Deploy Pipeline (`.github/workflows/deploy.yml`)
 - Runs on push to `main` or manual trigger
 - Deploys to production environment
-- Runs migrations and seeders
+- Runs migrations (never seeders)
 - Caches configuration and routes
 - Requires `production` environment secret
 

@@ -104,9 +104,10 @@ Production source of truth is `deploy/.env.production.example`
 - `CameraSeeder` is **non-destructive by default**: it creates missing cameras
   and refreshes their category, but never overwrites `stream_url`,
   `adaptive_url`, `status`, `order`, or `target_url` on existing rows.
-- Pruning cameras missing from the catalogue (and deleting retired category
-  slugs) is **opt-in** via `CAMERA_SEEDER_PRUNE=true`. Leave it `false` on
-  servers where cameras are managed from the admin panel or `--sync`.
+- Seeders are **not run by deploys** — production cameras are managed from the
+  admin panel or `cameras:check-status --sync`. Pruning cameras missing from
+  the catalogue (and deleting retired category slugs) is **opt-in** via
+  `CAMERA_SEEDER_PRUNE=true` when running `db:seed` manually.
 
 ## Artisan Commands
 
@@ -183,14 +184,15 @@ bash deploy/deploy.sh
 ```
 
 The script pulls `main`, rebuilds frontend assets (previous build is backed
-up and restored if the build fails), migrates, seeds, rebuilds caches, and
+up and restored if the build fails), migrates, rebuilds caches, and
 restarts nginx + queue/scheduler workers. Auto-deploy also runs on every push
 to `main` via `.github/workflows/deploy.yml` (requires `DEPLOY_HOST`,
 `DEPLOY_USER`, `DEPLOY_SSH_KEY` secrets).
 
 > **Back up the database first** (`pg_dump`) — releases may include
-> migrations and catalogue reseeds. See handover notes if relaying to
-> another operator.
+> migrations. Deploys never run seeders; the camera catalogue is managed from
+> the admin panel or `cameras:check-status --sync`. See handover notes if
+> relaying to another operator.
 
 ### Rollback
 

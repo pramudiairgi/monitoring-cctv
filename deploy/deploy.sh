@@ -232,15 +232,9 @@ info "[9/10] Running database migration and application init..."
 sudo -u www php artisan migrate --force \
   || fail "Migration failed — check database connection"
 
-# Seed only on a fresh install. Re-seeding an existing catalogue is unnecessary
-# and (even with pruning disabled) risks touching admin-managed rows.
-CAMERA_COUNT=$(sudo -u www php artisan tinker --execute="echo \\App\\Models\\Camera::count();" 2>/dev/null | tr -dc '0-9')
-if [ "${CAMERA_COUNT:-0}" -eq 0 ]; then
-  sudo -u www php artisan db:seed --force 2>/dev/null \
-    || warn "db:seed failed (seeders may be empty)"
-else
-  skip "Cameras already exist (${CAMERA_COUNT}) — skipping db:seed"
-fi
+# Seeding is intentionally NOT part of the deploy pipeline: the production
+# catalogue is managed from the admin panel and must never be reseeded on a
+# release. Seeders remain available for a one-off fresh install (see DEPLOYMENT.md).
 
 # Post-migration steps (non-critical — warn on failure)
 sudo -u www php artisan storage:link 2>/dev/null \

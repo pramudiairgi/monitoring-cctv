@@ -35,9 +35,6 @@ fi
 info "Migration..."
 sudo -u www php artisan migrate --force || fail "migration failed"
 
-info "Seed..."
-sudo -u www php artisan db:seed --force 2>/dev/null || warn "db:seed failed"
-
 info "Storage link..."
 sudo -u www php artisan storage:link 2>/dev/null || warn "storage:link failed"
 
