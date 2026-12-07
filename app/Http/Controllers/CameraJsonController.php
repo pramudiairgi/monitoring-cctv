@@ -12,7 +12,7 @@ class CameraJsonController extends Controller
 {
     public function __invoke(CameraExport $export): JsonResponse
     {
-        $path = config('services.cameras.export_path');
+        $path = CameraExport::path();
 
         // If file doesn't exist, try to export
         if (! File::exists($path)) {

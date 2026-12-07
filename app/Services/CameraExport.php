@@ -9,6 +9,14 @@ use Illuminate\Support\Facades\File;
 
 class CameraExport
 {
+    /**
+     * Resolve the export path, falling back when the cached config predates the key.
+     */
+    public static function path(): string
+    {
+        return config('services.cameras.export_path') ?: storage_path('app/public/cameras.json');
+    }
+
     public function handle(): void
     {
         $proxyPrefix = config('services.hls.proxy_prefix');
@@ -44,7 +52,7 @@ class CameraExport
             'categories' => $categories,
         ];
 
-        $path = config('services.cameras.export_path');
+        $path = self::path();
         File::ensureDirectoryExists(dirname($path));
         File::put($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         Cache::forget('cameras_json');
