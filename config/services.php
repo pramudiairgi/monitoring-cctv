@@ -53,4 +53,15 @@ return [
         'proxy_domains' => explode(',', env('HLS_PROXY_DOMAINS', '')),
     ],
 
+    'cameras' => [
+        'export_path' => env('CAMERAS_EXPORT_PATH', storage_path('app/public/cameras.json')),
+        'allowed_hosts' => array_values(array_filter(array_map(
+            'strtolower',
+            array_map('trim', explode(',', (string) env('STREAM_URL_ALLOWED_HOSTS', '')))
+        ))),
+        // Opt-in destructive prune for CameraSeeder. Kept in config so it
+        // still resolves when the config is cached in production.
+        'seeder_prune' => filter_var(env('CAMERA_SEEDER_PRUNE', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
 ];

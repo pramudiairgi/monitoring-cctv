@@ -33,5 +33,6 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="CAMERAS_EXPORT_PATH" value="storage/framework/testing/cameras.json"/>
     </php>
 </phpunit>

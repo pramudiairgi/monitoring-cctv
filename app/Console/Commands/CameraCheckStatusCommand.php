@@ -151,7 +151,7 @@ class CameraCheckStatusCommand extends Command
                         ->withHeaders(['Range' => 'bytes=0-1'])
                         ->get($camera->stream_url);
 
-                    $online = $response->successful() || $response->status() === 302;
+                    $online = $response->status() >= 200 && $response->status() < 400;
                 } catch (\Exception $e) {
                     $online = false;
                 }

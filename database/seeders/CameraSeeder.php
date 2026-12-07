@@ -311,11 +311,11 @@ class CameraSeeder extends Seeder
                 ]
             );
 
-            // On existing rows only refresh catalogue wiring (URLs, category).
+            // On existing rows only refresh category wiring. URLs, status,
+            // order and target_url stay create-only so admin-managed values
+            // are never reverted by a re-seed.
             if (! $camera->wasRecentlyCreated) {
                 $camera->fill([
-                    'stream_url' => $cam['stream_url'],
-                    'adaptive_url' => $cam['adaptive_url'],
                     'category_id' => $category->id,
                 ]);
 
@@ -325,11 +325,14 @@ class CameraSeeder extends Seeder
             }
         }
 
-        // Prune retired catalogue entries left by earlier seeders. The live
-        // list above is authoritative: anything not in it is legacy.
-        $liveNames = collect($cameras)->pluck('name')->all();
-        Camera::whereNotIn('name', $liveNames)->delete();
+        // Pruning is opt-in: run `db:seed` with CAMERA_SEEDER_PRUNE=true to
+        // delete cameras that are not in the catalogue above. Off by default
+        // so a deploy can never delete admin-created cameras.
+        if (config('services.cameras.seeder_prune', false)) {
+            $liveNames = collect($cameras)->pluck('name')->all();
+            Camera::whereNotIn('name', $liveNames)->delete();
 
-        Category::whereIn('slug', ['traffic', 'drone', 'public_facility', 'lalin', 'polsek', 'kantor-pemerintahan'])->delete();
+            Category::whereIn('slug', ['traffic', 'drone', 'public_facility', 'lalin', 'polsek', 'kantor-pemerintahan'])->delete();
+        }
     }
 }

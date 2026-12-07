@@ -101,9 +101,12 @@ Production source of truth is `deploy/.env.production.example`
 ### Camera catalogue & categories
 
 - `Live Patroli` (`patroli`) + `Monitoring – Lalin/Polsek/Kantor` sub-groups.
-- `CameraSeeder` is **authoritative**: cameras missing from its list are
-  **pruned (deleted)** on `db:seed`, and retired category slugs are removed.
-  Status/order/`target_url` are create-only and never overwritten on re-seed.
+- `CameraSeeder` is **non-destructive by default**: it creates missing cameras
+  and refreshes their category, but never overwrites `stream_url`,
+  `adaptive_url`, `status`, `order`, or `target_url` on existing rows.
+- Pruning cameras missing from the catalogue (and deleting retired category
+  slugs) is **opt-in** via `CAMERA_SEEDER_PRUNE=true`. Leave it `false` on
+  servers where cameras are managed from the admin panel or `--sync`.
 
 ## Artisan Commands
 

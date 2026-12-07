@@ -13,7 +13,7 @@ class CameraJsonTest extends TestCase
         parent::setUp();
         Cache::forget('cameras_json');
 
-        $path = storage_path('app/public/cameras.json');
+        $path = config('services.cameras.export_path');
         File::put($path, json_encode([
             'cameras' => [
                 ['id' => 1, 'name' => 'Camera 1', 'stream_url' => 'https://example.com/stream.m3u8', 'adaptive_url' => null, 'target_url' => 'https://example.com/stream.m3u8', 'category' => 'traffic', 'status' => 'online'],
@@ -28,7 +28,7 @@ class CameraJsonTest extends TestCase
 
     protected function tearDown(): void
     {
-        $path = storage_path('app/public/cameras.json');
+        $path = config('services.cameras.export_path');
         if (File::exists($path)) {
             File::delete($path);
         }
@@ -50,7 +50,7 @@ class CameraJsonTest extends TestCase
 
     public function test_returns_empty_when_no_cameras_exist(): void
     {
-        $path = storage_path('app/public/cameras.json');
+        $path = config('services.cameras.export_path');
         if (File::exists($path)) {
             File::delete($path);
         }

@@ -15,7 +15,7 @@ class MonitoringController extends Controller
     public function index(CameraExport $export)
     {
         $data = Cache::remember('cameras_page', 60, function () use ($export) {
-            $path = storage_path('app/public/cameras.json');
+            $path = config('services.cameras.export_path');
 
             if (! File::exists($path)) {
                 try {

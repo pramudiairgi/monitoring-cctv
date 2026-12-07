@@ -61,6 +61,13 @@ class PublicHttpUrl implements ValidationRule
             return true;
         }
 
+        // Explicit opt-in allowlist for trusted origins (e.g. a MediaMTX relay
+        // on the same server). Configured via STREAM_URL_ALLOWED_HOSTS.
+        $allowedHosts = config('services.cameras.allowed_hosts', []);
+        if (in_array(strtolower($host), $allowedHosts, true)) {
+            return true;
+        }
+
         // Literal IP host: must be a public address.
         if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
             return filter_var(

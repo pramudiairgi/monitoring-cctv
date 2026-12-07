@@ -6,7 +6,30 @@ on:
   workflow_dispatch:
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring, exif, pcntl, bcmath, gd, soap, intl, redis
+
+      - name: Install Composer dependencies
+        run: composer install --optimize-autoloader --no-interaction --prefer-dist
+
+      - name: Lint
+        run: ./vendor/bin/pint --test
+
+      - name: Test
+        run: ./vendor/bin/phpunit
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     environment: production
 

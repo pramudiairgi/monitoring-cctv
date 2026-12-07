@@ -232,8 +232,15 @@ info "[9/10] Running database migration and application init..."
 sudo -u www php artisan migrate --force \
   || fail "Migration failed — check database connection"
 
-sudo -u www php artisan db:seed --force 2>/dev/null \
-  || warn "db:seed failed (seeders may be empty)"
+# Seed only on a fresh install. Re-seeding an existing catalogue is unnecessary
+# and (even with pruning disabled) risks touching admin-managed rows.
+CAMERA_COUNT=$(sudo -u www php artisan tinker --execute="echo \\App\\Models\\Camera::count();" 2>/dev/null | tr -dc '0-9')
+if [ "${CAMERA_COUNT:-0}" -eq 0 ]; then
+  sudo -u www php artisan db:seed --force 2>/dev/null \
+    || warn "db:seed failed (seeders may be empty)"
+else
+  skip "Cameras already exist (${CAMERA_COUNT}) — skipping db:seed"
+fi
 
 # Post-migration steps (non-critical — warn on failure)
 sudo -u www php artisan storage:link 2>/dev/null \
@@ -269,9 +276,6 @@ sudo -u www php artisan icons:cache 2>/dev/null \
 
 sudo -u www php artisan optimize 2>/dev/null \
   || warn "optimize failed"
-
-sudo -u www php artisan optimize:clear 2>/dev/null \
-  || warn "optimize:clear failed"
 
 sudo -u www php artisan cameras:check-status 2>/dev/null \
   || warn "Initial camera probe failed (expected if no cameras yet)"
@@ -325,6 +329,21 @@ ok "Supervisor configured"
 # PHP-FPM
 sudo systemctl restart php8.4-fpm || warn "php8.4-fpm restart failed"
 ok "PHP-FPM restarted"
+
+# Post-deploy smoke check (non-critical)
+if command -v curl >/dev/null 2>&1; then
+  HTTP_CODE=""
+  for _ in 1 2 3 4 5; do
+    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "https://$DOMAIN/up" 2>/dev/null || true)
+    [ "$HTTP_CODE" = "200" ] && break
+    sleep 2
+  done
+  if [ "$HTTP_CODE" = "200" ]; then
+    ok "Health check https://$DOMAIN/up = 200"
+  else
+    warn "Health check https://$DOMAIN/up returned ${HTTP_CODE:-no response}"
+  fi
+fi
 
 # SSL (non-critical)
 if command -v certbot &>/dev/null; then

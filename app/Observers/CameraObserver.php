@@ -16,7 +16,7 @@ class CameraObserver
 
     public function saved(Camera $camera): void
     {
-        if ($camera->isDirty(['stream_url', 'adaptive_url', 'target_url', 'status', 'order'])) {
+        if ($camera->isDirty(['stream_url', 'adaptive_url', 'target_url', 'status', 'order', 'name', 'category_id'])) {
             app(CameraExport::class)->handle();
         }
     }

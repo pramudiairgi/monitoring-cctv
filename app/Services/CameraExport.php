@@ -44,7 +44,8 @@ class CameraExport
             'categories' => $categories,
         ];
 
-        $path = storage_path('app/public/cameras.json');
+        $path = config('services.cameras.export_path');
+        File::ensureDirectoryExists(dirname($path));
         File::put($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         Cache::forget('cameras_json');
         Cache::forget('cameras_page');
