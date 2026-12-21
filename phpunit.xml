@@ -18,21 +18,39 @@
         </include>
     </source>
     <php>
-        <env name="APP_ENV" value="testing"/>
-        <env name="APP_KEY" value="base64:6agBsbChuAviKFUM0EyNJn20B5F9kqGDhbv1+nrKZWg="/>
-        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
-        <env name="BCRYPT_ROUNDS" value="4"/>
-        <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
-        <env name="DB_URL" value=""/>
-        <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
-        <env name="SESSION_DRIVER" value="array"/>
-        <env name="PULSE_ENABLED" value="false"/>
-        <env name="TELESCOPE_ENABLED" value="false"/>
-        <env name="NIGHTWATCH_ENABLED" value="false"/>
-        <env name="CAMERAS_EXPORT_PATH" value="storage/framework/testing/cameras.json"/>
+        <!-- Keep test values authoritative even when the process environment
+             (Docker Compose, CI, shell) already defines these variables. -->
+        <env force="true" name="APP_ENV" value="testing"/>
+        <server name="APP_ENV" value="testing"/>
+        <env force="true" name="APP_KEY" value="base64:6agBsbChuAviKFUM0EyNJn20B5F9kqGDhbv1+nrKZWg="/>
+        <server name="APP_KEY" value="base64:6agBsbChuAviKFUM0EyNJn20B5F9kqGDhbv1+nrKZWg="/>
+        <env force="true" name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <server name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env force="true" name="BCRYPT_ROUNDS" value="4"/>
+        <server name="BCRYPT_ROUNDS" value="4"/>
+        <env force="true" name="BROADCAST_CONNECTION" value="null"/>
+        <server name="BROADCAST_CONNECTION" value="null"/>
+        <env force="true" name="CACHE_STORE" value="array"/>
+        <server name="CACHE_STORE" value="array"/>
+        <env force="true" name="DB_CONNECTION" value="sqlite"/>
+        <server name="DB_CONNECTION" value="sqlite"/>
+        <env force="true" name="DB_DATABASE" value=":memory:"/>
+        <server name="DB_DATABASE" value=":memory:"/>
+        <env force="true" name="DB_URL" value=""/>
+        <server name="DB_URL" value=""/>
+        <env force="true" name="MAIL_MAILER" value="array"/>
+        <server name="MAIL_MAILER" value="array"/>
+        <env force="true" name="QUEUE_CONNECTION" value="sync"/>
+        <server name="QUEUE_CONNECTION" value="sync"/>
+        <env force="true" name="SESSION_DRIVER" value="array"/>
+        <server name="SESSION_DRIVER" value="array"/>
+        <env force="true" name="PULSE_ENABLED" value="false"/>
+        <server name="PULSE_ENABLED" value="false"/>
+        <env force="true" name="TELESCOPE_ENABLED" value="false"/>
+        <server name="TELESCOPE_ENABLED" value="false"/>
+        <env force="true" name="NIGHTWATCH_ENABLED" value="false"/>
+        <server name="NIGHTWATCH_ENABLED" value="false"/>
+        <env force="true" name="CAMERAS_EXPORT_PATH" value="storage/framework/testing/cameras.json"/>
+        <server name="CAMERAS_EXPORT_PATH" value="storage/framework/testing/cameras.json"/>
     </php>
 </phpunit>
