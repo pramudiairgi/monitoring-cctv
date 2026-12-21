@@ -134,7 +134,7 @@ function pollPatrolToast() {
 }
 
 setInterval(pollPatrolToast, 30000);
-const STAGGER_DELAY_MS = playbackInt("playback_stagger_ms", 350);
+const STAGGER_DELAY_MS = 350;
 const PRIORITY_CATEGORY = playbackString(
     "playback_priority_category",
     "patroli",
@@ -424,7 +424,6 @@ async function initStream(cell, camera, targetUrl) {
             const { default: StreamManager } = await import("./stream-manager.js");
 
             const isAdaptive =
-                Boolean(camera.adaptive_url) ||
                 (camera.category || "").toLowerCase() === PRIORITY_CATEGORY;
 
             const manager = new StreamManager(
@@ -504,17 +503,46 @@ async function pollLocalJson() {
         const res = await fetch(`/cameras.json?t=${Date.now()}`, { priority: "low" });
         if (!res.ok) return;
         const data = await res.json();
+        const incomingCameras = Array.isArray(data.cameras) ? data.cameras : [];
+        const incomingIds = new Set(incomingCameras.map((c) => c.id));
 
-        for (const newCam of data.cameras) {
+        for (const existingId of [...camerasMap.keys()]) {
+            if (incomingIds.has(existingId)) continue;
+            if (fullscreenCameraId === existingId) exitFullscreen();
+            const mgr = streamManagers.get(existingId);
+            if (mgr) {
+                mgr.destroy();
+                streamManagers.delete(existingId);
+            }
+            initQueue.delete(existingId);
+            manualPlayIds.delete(existingId);
+            mutedIds.delete(existingId);
+            cancelledTempIds.delete(existingId);
+            if (cameraSelection !== null) cameraSelection.delete(existingId);
+            delete currentCameraStates[existingId];
+            cameraNames.delete(existingId);
+            camerasMap.delete(existingId);
+            const staleCell = document.querySelector(
+                `.camera-cell[data-id="${existingId}"]`,
+            );
+            if (staleCell) staleCell.remove();
+            _statusChanged = true;
+        }
+        cameras = cameras.filter((c) => incomingIds.has(c.id));
+
+        for (const newCam of incomingCameras) {
             const oldCam = camerasMap.get(newCam.id);
             if (!oldCam) {
                 const camera = {
                     id: newCam.id,
                     name: newCam.name,
+                    provider: newCam.provider || "",
+                    stream_id: newCam.stream_id || "",
                     stream_url: newCam.stream_url,
-                    adaptive_url: newCam.adaptive_url || null,
                     target_url: newCam.target_url || newCam.stream_url,
                     category: newCam.category || "",
+                    is_live: Boolean(newCam.is_live ?? newCam.status === "online"),
+                    is_enabled: Boolean(newCam.is_enabled ?? true),
                     status: newCam.status,
                 };
                 cameras.push(camera);

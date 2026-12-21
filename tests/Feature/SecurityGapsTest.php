@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\ProcessTelemetryJob;
 use App\Models\Camera;
 use App\Models\Category;
+use App\Models\StreamProvider;
 use App\Models\StreamTelemetry;
 use App\Rules\PublicHttpUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -88,16 +89,22 @@ class SecurityGapsTest extends TestCase
     {
         Http::fake(['*' => Http::response('', 200)]);
 
+        $provider = StreamProvider::query()->where('slug', 'pcctabessmg')->firstOrFail();
+        $provider->update([
+            'url_template' => 'http://127.0.0.1:8080/LiveApp/streams/{stream_id}.m3u8',
+        ]);
+
         $camera = Camera::factory()->create([
-            'stream_url' => 'http://127.0.0.1:8080/stream.m3u8',
-            'adaptive_url' => null,
-            'status' => 'online',
+            'provider_id' => $provider->id,
+            'stream_id' => 'local-cam',
+            'is_live' => true,
+            'is_enabled' => true,
             'category_id' => $this->category->id,
         ]);
 
         $this->artisan('cameras:check-status')->assertSuccessful();
 
-        $this->assertEquals('offline', $camera->refresh()->status);
+        $this->assertFalse($camera->refresh()->is_live);
         Http::assertNothingSent();
     }
 
@@ -105,16 +112,22 @@ class SecurityGapsTest extends TestCase
     {
         Http::fake(['*' => Http::response('', 200)]);
 
+        $provider = StreamProvider::query()->where('slug', 'pcctabessmg')->firstOrFail();
+        $provider->update([
+            'url_template' => 'https://93.184.216.34/LiveApp/streams/{stream_id}.m3u8',
+        ]);
+
         $camera = Camera::factory()->create([
-            'stream_url' => 'https://93.184.216.34/stream.m3u8',
-            'adaptive_url' => null,
-            'status' => 'offline',
+            'provider_id' => $provider->id,
+            'stream_id' => 'public-cam',
+            'is_live' => false,
+            'is_enabled' => true,
             'category_id' => $this->category->id,
         ]);
 
         $this->artisan('cameras:check-status')->assertSuccessful();
 
-        $this->assertEquals('online', $camera->refresh()->status);
+        $this->assertTrue($camera->refresh()->is_live);
         Http::assertSentCount(1);
     }
 

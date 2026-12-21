@@ -20,12 +20,12 @@ class PatrolStatsWidget extends StatsOverviewWidget
     public function getStats(): array
     {
         $total = Camera::count();
-        $online = Camera::where('status', 'online')->count();
-        $offline = Camera::where('status', 'offline')->count();
+        $online = Camera::live()->count();
+        $offline = Camera::where('is_live', false)->count();
         $prioritySlug = strtolower((string) Setting::get('playback_priority_category', 'patroli'));
         $patrolCategoryId = Category::where('slug', $prioritySlug)->value('id');
         $patrolOnline = $patrolCategoryId
-            ? Camera::where('category_id', $patrolCategoryId)->where('status', 'online')->count()
+            ? Camera::where('category_id', $patrolCategoryId)->visibleToPublic()->count()
             : 0;
         $lastPatrol = PatrolLog::latest('checked_at')->first();
         $lastCheck = $lastPatrol ? $lastPatrol->checked_at->diffForHumans() : 'Never';

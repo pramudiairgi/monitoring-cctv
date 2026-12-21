@@ -33,14 +33,6 @@
           <path d="m21 21-4.34-4.34"/>
         </svg>
         <input id="search" type="text" class="filter-input" placeholder="Search camera..." aria-label="Search cameras">
-        <button id="refresh-btn" class="navbar-icon-btn" aria-label="Refresh camera data">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 2v6h-6"/>
-            <path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>
-            <path d="M3 22v-6h6"/>
-            <path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
-          </svg>
-        </button>
         <button id="select-btn" class="navbar-icon-btn" aria-label="Select visible cameras">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
@@ -57,12 +49,6 @@
           </svg>
         </button>
       </div>
-      <div class="filter-divider"></div>
-      <select id="status-filter" class="filter-select" aria-label="Filter by status">
-        <option value="">All Status</option>
-        <option value="online" selected>Online</option>
-        <option value="offline">Offline</option>
-      </select>
       <div class="filter-divider"></div>
       <div class="cat-drop" data-cat-dropdown>
         <button type="button" class="cat-drop-btn" data-cat-button aria-haspopup="true" aria-expanded="false">

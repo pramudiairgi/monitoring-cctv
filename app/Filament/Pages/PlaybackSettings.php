@@ -57,7 +57,6 @@ class PlaybackSettings extends Page
             'playback_max_desktop' => (int) Setting::get('playback_max_desktop', 9),
             'playback_max_mobile_landscape' => (int) Setting::get('playback_max_mobile_landscape', 6),
             'playback_max_mobile_portrait' => (int) Setting::get('playback_max_mobile_portrait', 4),
-            'playback_stagger_ms' => (int) Setting::get('playback_stagger_ms', 350),
             'playback_priority_category' => (string) Setting::get('playback_priority_category', 'patroli'),
         ]);
     }
@@ -103,20 +102,12 @@ class PlaybackSettings extends Page
                     ->columns(3),
                 Section::make('Playback behavior')
                     ->schema([
-                        TextInput::make('playback_stagger_ms')
-                            ->label('Stagger delay (ms)')
-                            ->numeric()
-                            ->integer()
-                            ->required()
-                            ->minValue(0)
-                            ->maxValue(5000),
                         TextInput::make('playback_priority_category')
                             ->label('Priority category')
                             ->required()
                             ->maxLength(255)
                             ->helperText('Category slug played first, e.g. patroli.'),
-                    ])
-                    ->columns(2),
+                    ]),
             ]);
     }
 

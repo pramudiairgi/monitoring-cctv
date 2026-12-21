@@ -34,16 +34,15 @@ class MonitoringController extends Controller
         });
 
         $settings = Setting::getMany(
-            ['playback_max_desktop', 'playback_max_mobile_landscape', 'playback_max_mobile_portrait', 'playback_stagger_ms', 'playback_priority_category'],
-            ['playback_max_desktop' => 9, 'playback_max_mobile_landscape' => 6, 'playback_max_mobile_portrait' => 4, 'playback_stagger_ms' => 350, 'playback_priority_category' => 'patroli'],
+            ['playback_max_desktop', 'playback_max_mobile_landscape', 'playback_max_mobile_portrait', 'playback_priority_category'],
+            ['playback_max_desktop' => 9, 'playback_max_mobile_landscape' => 6, 'playback_max_mobile_portrait' => 4, 'playback_priority_category' => 'patroli'],
         );
 
         $prioritySlug = strtolower((string) $settings['playback_priority_category']);
-        $patrolOnline = Camera::whereHas('category', fn ($q) => $q->where('slug', $prioritySlug))
-            ->where('status', 'online')->count();
-        $patrolOffline = Camera::whereHas('category', fn ($q) => $q->where('slug', $prioritySlug))
-            ->where('status', 'offline')->count();
-        $patrolTotal = Camera::whereHas('category', fn ($q) => $q->where('slug', $prioritySlug))->count();
+        $patrolQuery = fn () => Camera::whereHas('category', fn ($q) => $q->where('slug', $prioritySlug))->enabled();
+        $patrolOnline = $patrolQuery()->live()->count();
+        $patrolOffline = $patrolQuery()->where('is_live', false)->count();
+        $patrolTotal = $patrolQuery()->count();
 
         return view('monitoring', [
             'cameras' => $data['cameras'] ?? [],
@@ -52,7 +51,6 @@ class MonitoringController extends Controller
                 'playback_max_desktop' => (int) $settings['playback_max_desktop'],
                 'playback_max_mobile_landscape' => (int) $settings['playback_max_mobile_landscape'],
                 'playback_max_mobile_portrait' => (int) $settings['playback_max_mobile_portrait'],
-                'playback_stagger_ms' => (int) $settings['playback_stagger_ms'],
                 'playback_priority_category' => (string) $settings['playback_priority_category'],
             ],
             'patrolAlert' => [

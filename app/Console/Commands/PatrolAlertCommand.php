@@ -26,9 +26,9 @@ class PatrolAlertCommand extends Command
             return Command::SUCCESS;
         }
 
-        $patrolCameras = Camera::where('category_id', $patrolCategoryId)->get();
-        $offlineCameras = $patrolCameras->where('status', 'offline');
-        $onlineCount = $patrolCameras->where('status', 'online')->count();
+        $patrolCameras = Camera::where('category_id', $patrolCategoryId)->enabled()->get();
+        $offlineCameras = $patrolCameras->where('is_live', false);
+        $onlineCount = $patrolCameras->where('is_live', true)->count();
         $offlineCount = $offlineCameras->count();
         $totalPatrol = $patrolCameras->count();
 

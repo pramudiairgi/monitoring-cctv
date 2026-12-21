@@ -13,7 +13,6 @@ class SettingsSeeder extends Seeder
             'playback_max_desktop' => '9',
             'playback_max_mobile_landscape' => '6',
             'playback_max_mobile_portrait' => '4',
-            'playback_stagger_ms' => '350',
             'playback_priority_category' => 'patroli',
         ];
 

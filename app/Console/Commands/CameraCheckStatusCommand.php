@@ -3,118 +3,32 @@
 namespace App\Console\Commands;
 
 use App\Models\Camera;
-use App\Models\Category;
 use App\Models\PatrolLog;
 use App\Models\Setting;
 use App\Rules\PublicHttpUrl;
 use App\Services\CameraExport;
+use App\Services\StreamUrlResolver;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 class CameraCheckStatusCommand extends Command
 {
-    protected $signature = 'cameras:check-status {--only= : Check only specific camera IDs (comma-separated)} {--sync : Sync URLs from API first}';
+    private const PROBE_TIMEOUT_SECONDS = 5;
 
-    protected $description = 'Sync URLs from API and probe stream URLs to determine camera status';
+    private const PROBE_CONCURRENCY = 10;
 
-    public function handle(): int
+    protected $signature = 'cameras:check-status {--only= : Check only specific camera IDs (comma-separated)}';
+
+    protected $description = 'Concurrently probe resolved stream URLs to update camera live status';
+
+    public function handle(StreamUrlResolver $resolver, CameraExport $export): int
     {
-        // Sync URLs from API if --sync flag is used
-        if ($this->option('sync')) {
-            $this->info('Fetching camera data from API...');
-
-            $response = Http::timeout(10)->get('https://api.pcctabessmg.xyz/live-stream/data.json');
-
-            if (! $response->successful()) {
-                $this->error('Failed to fetch from API: '.$response->status());
-
-                return Command::FAILURE;
-            }
-
-            $apiData = $response->json();
-            $this->info('Fetched '.count($apiData).' streams from API');
-
-            // Get or create categories
-            $patrolCategory = Category::firstOrCreate(['slug' => 'patroli', 'name' => 'Live Patroli']);
-            $monitoringCategory = Category::firstOrCreate(['slug' => 'monitoring-polsek', 'name' => 'Monitoring – Polsek']);
-            $lalinCategory = Category::firstOrCreate(['slug' => 'monitoring-lalin', 'name' => 'Monitoring – Lalin']);
-            $pariwisataCategory = Category::firstOrCreate(['slug' => 'pariwisata', 'name' => 'Pariwisata']);
-            $kantorCategory = Category::firstOrCreate(['slug' => 'kantor', 'name' => 'Kantor']);
-
-            $processedIds = [];
-
-            foreach ($apiData as $index => $item) {
-                $title = $item['title'];
-                parse_str(parse_url($item['link'], PHP_URL_QUERY), $query);
-                $streamId = $query['name'] ?? null;
-
-                if (! $streamId) {
-                    continue;
-                }
-
-                $streamUrl = "https://media.pcctabessmg.xyz:5443/LiveApp/streams/{$streamId}.m3u8";
-                $targetUrl = $streamUrl;
-
-                // Determine category
-                if (stripos($title, 'patroli') !== false) {
-                    $category = $patrolCategory;
-                } elseif (stripos($title, 'polsek') !== false) {
-                    $category = $monitoringCategory;
-                } elseif (stripos($title, 'lalin') !== false || stripos($title, 'lantas') !== false) {
-                    $category = $lalinCategory;
-                } elseif (stripos($title, 'pariwisata') !== false) {
-                    $category = $pariwisataCategory;
-                } else {
-                    $category = $kantorCategory;
-                }
-
-                $normalizedName = strtoupper(str_replace(' ', ' ', $title));
-                $camera = Camera::where('name', $normalizedName)->first();
-
-                if ($camera) {
-                    $changed = false;
-                    if ($camera->stream_url !== $streamUrl) {
-                        $camera->stream_url = $streamUrl;
-                        $changed = true;
-                    }
-                    if ($camera->target_url !== $targetUrl) {
-                        $camera->target_url = $targetUrl;
-                        $changed = true;
-                    }
-                    if ($camera->category_id !== $category->id) {
-                        $camera->category_id = $category->id;
-                        $changed = true;
-                    }
-                    if ($camera->order !== $index) {
-                        $camera->order = $index;
-                        $changed = true;
-                    }
-                    if ($changed) {
-                        $camera->save();
-                        $this->info("Updated: [{$normalizedName}]");
-                    }
-                    $processedIds[] = $camera->id;
-                } else {
-                    $camera = Camera::create([
-                        'name' => $normalizedName,
-                        'stream_url' => $streamUrl,
-                        'target_url' => $targetUrl,
-                        'category_id' => $category->id,
-                        'order' => $index,
-                        'status' => 'online',
-                    ]);
-                    $this->info("Created: [{$normalizedName}]");
-                    $processedIds[] = $camera->id;
-                }
-            }
-        }
-
-        // Probe URLs for status
-        $query = Camera::query();
+        $query = Camera::with(['category', 'streamProvider']);
 
         if ($only = $this->option('only')) {
-            $ids = array_map('intval', explode(',', $only));
+            $ids = array_values(array_filter(array_map('intval', explode(',', $only))));
             $query->whereIn('id', $ids);
         }
 
@@ -126,6 +40,60 @@ class CameraCheckStatusCommand extends Command
             return Command::SUCCESS;
         }
 
+        $results = [];
+        $probeTargets = [];
+
+        foreach ($cameras as $camera) {
+            $resolvedUrl = $resolver->resolveForCamera($camera);
+
+            if ($resolvedUrl === null) {
+                $results[$camera->id] = false;
+
+                continue;
+            }
+
+            if (! app()->isLocal() && ! PublicHttpUrl::isAllowed($resolvedUrl)) {
+                $results[$camera->id] = false;
+
+                continue;
+            }
+
+            $probeTargets[$camera->id] = $resolvedUrl;
+        }
+
+        foreach (array_chunk($probeTargets, self::PROBE_CONCURRENCY, true) as $chunk) {
+            $fallbackGetTargets = [];
+
+            $headResponses = $this->runPool($chunk, 'head');
+
+            foreach ($chunk as $id => $url) {
+                $response = $headResponses[(string) $id] ?? null;
+
+                if ($response instanceof Response) {
+                    $status = $response->status();
+                    if ($status === 200) {
+                        $results[$id] = true;
+                    } elseif (in_array($status, [400, 403, 404, 405, 501], true)) {
+                        $fallbackGetTargets[$id] = $url;
+                    } else {
+                        $results[$id] = false;
+                    }
+                } else {
+                    $results[$id] = false;
+                }
+            }
+
+            if ($fallbackGetTargets !== []) {
+                $getResponses = $this->runPool($fallbackGetTargets, 'get');
+
+                foreach ($fallbackGetTargets as $id => $url) {
+                    $response = $getResponses[(string) $id] ?? null;
+                    $results[$id] = $response instanceof Response
+                        && in_array($response->status(), [200, 206], true);
+                }
+            }
+        }
+
         $prioritySlug = strtolower((string) Setting::get('playback_priority_category', 'patroli'));
 
         $changed = 0;
@@ -133,49 +101,21 @@ class CameraCheckStatusCommand extends Command
         $offlineCount = 0;
         $patrolOnlineCount = 0;
         $patrolOfflineCount = 0;
-        $statusChangedCameras = [];
         $detailArray = [];
 
         foreach ($cameras as $camera) {
-            $oldStatus = $camera->status;
-            $newStatus = $oldStatus;
+            $oldIsLive = (bool) $camera->is_live;
+            $newIsLive = (bool) ($results[$camera->id] ?? false);
+            $statusChanged = $oldIsLive !== $newIsLive;
 
-            $failureKey = "camera-check-fails:{$camera->id}";
-
-            if (! PublicHttpUrl::isAllowed($camera->stream_url)) {
-                $newStatus = 'offline';
-            } else {
-                try {
-                    $response = Http::timeout(10)
-                        ->withoutRedirecting()
-                        ->withHeaders(['Range' => 'bytes=0-1'])
-                        ->get($camera->stream_url);
-
-                    $online = $response->status() >= 200 && $response->status() < 400;
-                } catch (\Exception $e) {
-                    $online = false;
-                }
-
-                if ($online) {
-                    Cache::forget($failureKey);
-                    $newStatus = 'online';
-                } else {
-                    $failures = (int) Cache::get($failureKey, 0) + 1;
-                    Cache::put($failureKey, $failures, now()->addMinutes(10));
-                    $newStatus = $failures >= 2 ? 'offline' : $oldStatus;
-                }
-            }
-
-            $statusChanged = $oldStatus !== $newStatus;
-
-            if ($newStatus === 'online') {
+            if ($newIsLive) {
                 $onlineCount++;
             } else {
                 $offlineCount++;
             }
 
-            if ($camera->category && $camera->category->slug === $prioritySlug) {
-                if ($newStatus === 'online') {
+            if ($camera->is_enabled && $camera->category && $camera->category->slug === $prioritySlug) {
+                if ($newIsLive) {
                     $patrolOnlineCount++;
                 } else {
                     $patrolOfflineCount++;
@@ -183,18 +123,23 @@ class CameraCheckStatusCommand extends Command
             }
 
             if ($statusChanged) {
-                $camera->update(['status' => $newStatus]);
+                Camera::withoutEvents(fn () => $camera->update(['is_live' => $newIsLive]));
                 $changed++;
-                $statusChangedCameras[] = $camera->name;
-                $this->info("Camera [{$camera->name}]: status={$oldStatus}->{$newStatus}");
+                $oldLabel = $oldIsLive ? 'live' : 'offline';
+                $newLabel = $newIsLive ? 'live' : 'offline';
+                $this->info("Camera [{$camera->name}]: is_live={$oldLabel}->{$newLabel}");
             }
 
             $detailArray[] = [
                 'id' => $camera->id,
                 'name' => $camera->name,
+                'provider' => $camera->provider,
+                'stream_id' => $camera->stream_id,
                 'category' => $camera->category?->slug ?? null,
-                'status' => $newStatus,
-                'stream_online' => $newStatus === 'online',
+                'is_live' => $newIsLive,
+                'is_enabled' => (bool) $camera->is_enabled,
+                'status' => $newIsLive ? 'online' : 'offline',
+                'stream_online' => $newIsLive,
                 'status_changed' => $statusChanged,
             ];
         }
@@ -213,11 +158,41 @@ class CameraCheckStatusCommand extends Command
             'checked_at' => now(),
         ]);
 
-        app(CameraExport::class)->handle();
+        $export->handle();
 
         $this->info("Checked {$cameras->count()} cameras, {$changed} status changes.");
         $this->info("Patrol log created: {$patrolOnlineCount} patrol online, {$patrolOfflineCount} patrol offline.");
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @param  array<int, string>  $targets
+     * @return array<string, mixed>
+     */
+    private function runPool(array $targets, string $method): array
+    {
+        try {
+            return Http::pool(function (Pool $pool) use ($targets, $method): array {
+                $requests = [];
+                foreach ($targets as $id => $url) {
+                    $request = $pool->as((string) $id)
+                        ->withHeaders([
+                            'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                            'Referer' => 'https://pantausemar.semarangkota.go.id/',
+                        ])
+                        ->timeout(self::PROBE_TIMEOUT_SECONDS)
+                        ->withoutRedirecting();
+
+                    $requests[] = $method === 'get'
+                        ? $request->get($url)
+                        : $request->head($url);
+                }
+
+                return $requests;
+            });
+        } catch (\Throwable) {
+            return [];
+        }
     }
 }
