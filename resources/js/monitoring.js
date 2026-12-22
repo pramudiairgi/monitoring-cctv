@@ -34,7 +34,30 @@ let camerasMap = new Map(cameras.map((c) => [c.id, c]));
 let currentCameraStates = {};
 let searchQuery = "";
 const CATEGORY_SET_KEY = "monitoring.categories.v1";
-const allCategorySlugs = () => [...new Set(cameras.map((c) => c.category))];
+const GRID_ASPECT = 16 / 9;
+const GRID_MIN_CELL_WIDTH = 280;
+const GRID_TOUCH_MAX_COLS = 3;
+const GRID_TOUCH_QUERY =
+    "(max-width: 768px), (hover: none) and (max-width: 1400px)";
+function allCategorySlugs() {
+    const boxes = [
+        ...document.querySelectorAll(
+            '[data-cat-dropdown] input[type="checkbox"][data-slug]',
+        ),
+    ];
+    if (boxes.length > 0) {
+        return [...new Set(boxes.map((box) => box.value))];
+    }
+    const chips = [
+        ...document.querySelectorAll(
+            '[data-chip-group="category"] .chip-m[data-value]',
+        ),
+    ]
+        .map((chip) => chip.dataset.value || "")
+        .filter(Boolean);
+    if (chips.length > 0) return [...new Set(chips)];
+    return [...new Set(cameras.map((c) => c.category))];
+}
 function loadCategorySet() {
     try {
         const raw = JSON.parse(localStorage.getItem(CATEGORY_SET_KEY) || "null");
@@ -145,7 +168,6 @@ let _streamQueue = [];
 const grid = document.getElementById("camera-grid");
 const cameraNames = new Map(cameras.map((c) => [c.id, c.name]));
 const searchInput = document.getElementById("search");
-const statusFilter = document.getElementById("status-filter");
 const liveCounter = document.getElementById("live-counter");
 const manualPlayIds = new Set();
 const mutedIds = new Set();
@@ -683,6 +705,98 @@ function initObserver() {
     });
 }
 
+let _gridLayoutRaf = 0;
+
+function scheduleGridLayout() {
+    if (_gridLayoutRaf) return;
+    _gridLayoutRaf = requestAnimationFrame(() => {
+        _gridLayoutRaf = 0;
+        layoutGrid();
+    });
+}
+
+function computeDesktopGridLayout(count, availW, availH, colGap, rowGap) {
+    let best = null;
+    for (let cols = 1; cols <= count; cols++) {
+        const rows = Math.ceil(count / cols);
+        const maxCellW = (availW - colGap * (cols - 1)) / cols;
+        const maxCellH = (availH - rowGap * (rows - 1)) / rows;
+        if (maxCellW <= 0 || maxCellH <= 0) continue;
+        const cellW = Math.floor(Math.min(maxCellW, maxCellH * GRID_ASPECT));
+        if (cellW <= 0) continue;
+        const cellH = cellW / GRID_ASPECT;
+        const waste = cols * rows - count;
+        const score = cellW;
+        if (
+            !best ||
+            score > best.score + 0.001 ||
+            (Math.abs(score - best.score) <= 0.001 && waste < best.waste)
+        ) {
+            best = { cols, rows, cellW, cellH, waste, score };
+        }
+    }
+    if (!best) {
+        const cols = Math.min(count, 4);
+        const rows = Math.ceil(count / cols);
+        return { cols, rows, cellW: 1, cellH: 1 / GRID_ASPECT, waste: 0, score: 1 };
+    }
+    return best;
+}
+
+function computeScrollGridCols(count, availW, gap) {
+    const maxByWidth = Math.floor(
+        (availW + gap) / (GRID_MIN_CELL_WIDTH + gap),
+    );
+    return Math.max(1, Math.min(count, GRID_TOUCH_MAX_COLS, maxByWidth || 1));
+}
+
+function layoutGrid() {
+    const cells = grid.querySelectorAll(".camera-cell");
+    let visibleCount = 0;
+    cells.forEach((cell) => {
+        if (cell.style.display !== "none") visibleCount++;
+    });
+
+    const touchLayout = window.matchMedia(GRID_TOUCH_QUERY).matches;
+    grid.classList.toggle("is-scroll", touchLayout);
+
+    if (visibleCount === 0) {
+        grid.style.gridTemplateColumns = "";
+        grid.style.gridTemplateRows = "";
+        return;
+    }
+
+    const style = getComputedStyle(grid);
+    const padLeft = parseFloat(style.paddingLeft) || 0;
+    const padRight = parseFloat(style.paddingRight) || 0;
+    const padTop = parseFloat(style.paddingTop) || 0;
+    const padBottom = parseFloat(style.paddingBottom) || 0;
+    const availW = Math.max(0, grid.clientWidth - padLeft - padRight);
+    const availH = Math.max(0, grid.clientHeight - padTop - padBottom);
+    const colGap = parseFloat(style.columnGap) || 0;
+    const rowGap = parseFloat(style.rowGap) || 0;
+    if (!availW) return;
+
+    if (touchLayout) {
+        const cols = computeScrollGridCols(visibleCount, availW, colGap);
+        grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        grid.style.gridTemplateRows = "";
+        return;
+    }
+
+    if (!availH) return;
+
+    const best = computeDesktopGridLayout(
+        visibleCount,
+        availW,
+        availH,
+        colGap,
+        rowGap,
+    );
+    grid.style.gridTemplateColumns = `repeat(${best.cols}, ${best.cellW}px)`;
+    grid.style.gridTemplateRows = `repeat(${best.rows}, ${best.cellH}px)`;
+}
+
 function applyFilters() {
     const visibleIds = getFilteredIds();
     let visibleCount = 0;
@@ -700,76 +814,6 @@ function applyFilters() {
         cell.style.display = show ? "" : "none";
         if (show) visibleCount++;
     });
-
-    const vw = window.innerWidth;
-    const vh = grid.clientHeight || window.innerHeight;
-    // Lanskap pendek (HP landscape): tampilkan sebagai umpan scroll
-    // vertikal alih-alih force-fit yang menghasilkan irisan tipis.
-    const shortLandscape = vh <= 500 && vw > vh;
-    grid.classList.toggle("scroll-feed", shortLandscape);
-    const targetAspect = 16 / 9;
-    const isMobile = vw <= 768 || touchLandscapeDock();
-    const isLandscape = vw > vh;
-    let maxCols;
-    if (isMobile && isLandscape) {
-        maxCols = 3;
-    } else if (isMobile) {
-        maxCols = 2;
-    } else {
-        maxCols = 4;
-    }
-
-    let cols, rows;
-
-    if (visibleCount <= 1) {
-        cols = 1;
-        rows = 1;
-    } else {
-        let bestDiff = Infinity;
-        cols = 1;
-        rows = visibleCount;
-
-        for (let c = 1; c <= Math.min(visibleCount, maxCols); c++) {
-            const r = Math.ceil(visibleCount / c);
-            const cellW = vw / c;
-            const cellH = vh / r;
-            const aspect = cellW / cellH;
-            const diff = Math.abs(aspect - targetAspect);
-
-            if (diff < bestDiff) {
-                bestDiff = diff;
-                cols = c;
-                rows = r;
-            }
-        }
-
-        const remainder = visibleCount % cols;
-        const cells = grid.querySelectorAll(
-            '.camera-cell:not([style*="display: none"])',
-        );
-        cells.forEach((cell) => (cell.style.justifySelf = ""));
-        if (remainder !== 0) {
-            const lastRowStart = cells.length - remainder;
-            for (let i = lastRowStart; i < cells.length; i++) {
-                cells[i].style.justifySelf = "start";
-            }
-        }
-    }
-
-    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-    grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-    if (shortLandscape) {
-        const feedCols = vw < 600 ? 1 : 2;
-        grid.style.gridTemplateColumns = `repeat(${feedCols}, 1fr)`;
-        const feedGap = parseFloat(getComputedStyle(grid).rowGap) || 0;
-        const feedW = grid.clientWidth || vw;
-        const feedRowH = Math.max(
-            120,
-            Math.round((((feedW - feedGap * (feedCols - 1)) / feedCols) * 9) / 16),
-        );
-        const feedRows = Math.max(1, Math.ceil(visibleCount / feedCols));
-        grid.style.gridTemplateRows = `repeat(${feedRows}, ${feedRowH}px)`;
-    }
 
     let emptyMsg = grid.querySelector(".empty-message");
     if (visibleCount === 0) {
@@ -789,6 +833,7 @@ function applyFilters() {
         const selected = cameraSelection === null ? cameras.length : cameraSelection.size;
         cameraCount.textContent = `${visibleCount} visible / ${selected} selected`;
     }
+    layoutGrid();
     syncCategoryDropdowns();
     refreshCellStates();
 }
@@ -1680,12 +1725,7 @@ document.addEventListener("keydown", (e) => {
 });
 syncCategoryDropdowns();
 
-statusFilter?.addEventListener("change", (e) => {
-    selectedStatus = e.target.value;
-    applyFilters();
-});
-
- grid?.addEventListener("click", (e) => {
+grid?.addEventListener("click", (e) => {
     const closeBtn = e.target.closest(".fullscreen-close");
     if (closeBtn) {
         exitFullscreen();
@@ -1820,13 +1860,11 @@ function initFilterSheet() {
     const sheet = document.getElementById("filter-sheet");
     const overlay = document.getElementById("filter-sheet-overlay");
     const closeBtn = document.getElementById("filter-sheet-close");
-    const statusSelect = document.getElementById("status-filter-sheet");
     const refreshBtn = document.getElementById("refresh-btn-sheet");
     const selectBtn = document.getElementById("select-btn-sheet");
 
     function openSheet() {
         syncCategoryDropdowns();
-        if (statusSelect) statusSelect.value = selectedStatus;
         sheet?.classList.add("open");
         overlay?.classList.add("open");
         document.body.style.overflow = "hidden";
@@ -1848,15 +1886,7 @@ function initFilterSheet() {
         }
     });
 
-    statusSelect?.addEventListener("change", function () {
-        const mainStatus = document.getElementById("status-filter");
-        if (mainStatus) mainStatus.value = this.value;
-        selectedStatus = this.value;
-        closeSheet();
-        applyFilters();
-    });
-
-     refreshBtn?.addEventListener("click", function () {
+    refreshBtn?.addEventListener("click", function () {
         closeSheet();
         pollLocalJson();
     });
@@ -1878,11 +1908,6 @@ function initFilterSheet() {
     }
 
     function syncPanelChips() {
-        document.querySelectorAll('[data-chip-group="status"] .chip-m').forEach((b) => {
-            const on = (b.dataset.value || "") === (selectedStatus || "");
-            b.classList.remove(...(on ? CHIP_OFF : CHIP_ON));
-            b.classList.add(...(on ? CHIP_ON : CHIP_OFF));
-        });
         const allSlugs = allCategorySlugs();
         const effectiveCats =
             selectedCategories.size === 0 ? new Set(allSlugs) : selectedCategories;
@@ -1895,35 +1920,33 @@ function initFilterSheet() {
         });
     }
 
-    document.querySelectorAll("[data-chip-group] .chip-m").forEach((b) => {
-        b.addEventListener("click", () => {
-            const group = b.closest("[data-chip-group]").dataset.chipGroup;
-            const v = b.dataset.value || "";
-            if (group === "status") {
-                selectedStatus = v;
-                if (statusSelect) statusSelect.value = v;
-            } else if (v === "") {
-                selectedCategories = new Set();
-                persistCategorySet();
-                syncCategoryDropdowns();
-            } else {
-                const effective =
-                    selectedCategories.size === 0
-                        ? new Set(allCategorySlugs())
-                        : new Set(selectedCategories);
-                if (effective.has(v)) {
-                    effective.delete(v);
+    document
+        .querySelectorAll('[data-chip-group="category"] .chip-m')
+        .forEach((b) => {
+            b.addEventListener("click", () => {
+                const v = b.dataset.value || "";
+                if (v === "") {
+                    selectedCategories = new Set();
+                    persistCategorySet();
+                    syncCategoryDropdowns();
                 } else {
-                    effective.add(v);
+                    const effective =
+                        selectedCategories.size === 0
+                            ? new Set(allCategorySlugs())
+                            : new Set(selectedCategories);
+                    if (effective.has(v)) {
+                        effective.delete(v);
+                    } else {
+                        effective.add(v);
+                    }
+                    selectedCategories = effective;
+                    persistCategorySet();
+                    syncCategoryDropdowns();
                 }
-                selectedCategories = effective;
-                persistCategorySet();
-                syncCategoryDropdowns();
-            }
-            applyFilters();
-            syncPanelChips();
+                applyFilters();
+                syncPanelChips();
+            });
         });
-    });
 
     function renderPanelCameraList() {
         const list = document.getElementById("panel-camera-list");
@@ -2069,7 +2092,6 @@ function initFilterSheet() {
     const _openSheet = openSheet;
     openSheet = function () {
         syncCategoryDropdowns();
-        if (statusSelect) statusSelect.value = selectedStatus;
         syncPanelChips();
         _openSheet();
         syncDockBtn();
@@ -2132,14 +2154,7 @@ searchInput?.addEventListener("focus", () => {
 });
 searchInput?.addEventListener("blur", scheduleNavbarHide);
 
-statusFilter?.addEventListener("focus", () => {
-    clearTimeout(navbarTimeout);
-});
-statusFilter?.addEventListener("blur", scheduleNavbarHide);
-
-window.addEventListener("resize", debounce(() => {
-    applyFilters();
-}, 150));
+window.addEventListener("resize", scheduleGridLayout);
 
 window.addEventListener("beforeunload", () => {
     cleanupStreamManagers();
@@ -2258,6 +2273,9 @@ function initPage() {
     initInfoModal();
     initObserver();
     initPatrolToast();
+    if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(scheduleGridLayout).observe(grid);
+    }
     applyFilters();
     initStaggeredBurst();
     initFsBar();

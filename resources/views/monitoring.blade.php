@@ -145,14 +145,6 @@
     <div class="filter-sheet-body">
       <input id="search-popup" type="text" class="filter-input sheet-search mobile-only" placeholder="Search camera..." aria-label="Search cameras" autocomplete="off">
       <div class="mobile-only">
-        <h4 class="pop-h">Status Kamera</h4>
-        <div class="chip-rowm" data-chip-group="status" role="group" aria-label="Filter status">
-          <button type="button" class="chip-m chip-off" data-value="">Semua</button>
-          <button type="button" class="chip-m chip-on" data-value="online"><span class="dot dot-green"></span>Online</button>
-          <button type="button" class="chip-m chip-off" data-value="offline"><span class="dot dot-red"></span>Offline</button>
-        </div>
-      </div>
-      <div class="mobile-only">
         <h4 class="pop-h">Kategori</h4>
         <div class="chip-rowm" data-chip-group="category" role="group" aria-label="Filter kategori">
           <button type="button" class="chip-m chip-on" data-value="">Semua</button>
@@ -173,12 +165,7 @@
           @endforeach
         </div>
       </div>
-      <select id="status-filter-sheet" class="filter-sheet-select" aria-label="Filter by status">
-        <option value="">All Status</option>
-        <option value="online" selected>Online</option>
-        <option value="offline">Offline</option>
-      </select>
-       <div class="filter-sheet-buttons">
+      <div class="filter-sheet-buttons">
         <button id="refresh-btn-sheet" class="filter-sheet-btn" aria-label="Refresh camera data">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
@@ -210,28 +197,33 @@
   </svg>
 
   <div id="shortcuts-wrap" class="pop-wrap">
-  <section id="shortcuts-popup" class="pop-card" aria-label="Keyboard shortcuts">
+  <section id="shortcuts-popup" class="pop-card" aria-label="Petunjuk penggunaan">
     <div class="pop-head">
-      <h3 class="pop-title">Shortcuts</h3>
-      <button id="shortcuts-close" type="button" class="pop-x" aria-label="Tutup shortcuts">
+      <h3 class="pop-title">Info</h3>
+      <button id="shortcuts-close" type="button" class="pop-x" aria-label="Tutup info">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       </button>
     </div>
     <ul class="sc-list">
       <li class="sc-row">
-        <span>Fullscreen grid</span>
-        <kbd class="kbd">F</kbd>
+        <span>Ketuk kamera</span>
+        <span class="sc-desc">Buka tampilan penuh</span>
       </li>
       <li class="sc-row">
-        <span>Pindah kamera</span>
-        <span class="sc-keys">
-          <kbd class="kbd">←</kbd>
-          <kbd class="kbd">→</kbd>
-        </span>
+        <span>Ketuk layar</span>
+        <span class="sc-desc">Tampilkan kontrol; ketuk lagi untuk keluar</span>
       </li>
       <li class="sc-row">
-        <span>Tutup panel</span>
-        <kbd class="kbd">Esc</kbd>
+        <span>Tombol ‹ / ›</span>
+        <span class="sc-desc">Pindah kamera saat tampilan penuh</span>
+      </li>
+      <li class="sc-row">
+        <span>Tombol ×</span>
+        <span class="sc-desc">Keluar dari tampilan penuh</span>
+      </li>
+      <li class="sc-row">
+        <span>Kontrol bawah</span>
+        <span class="sc-desc">Putar/jeda, mundur 10 detik, LIVE, suara &amp; volume</span>
       </li>
     </ul>
   </section>
