@@ -1103,7 +1103,9 @@ body {
     flex: none;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
+    min-width: 104px;
     padding: 7px 11px;
     border-radius: var(--radius-pill);
     border: 1px solid rgba(255, 255, 255, 0.26);
@@ -1551,27 +1553,6 @@ body.fs-idle .camera-cell.fullscreen .fullscreen-close {
 
 /* Chrome ramping + konten sel padat untuk lanskap pendek */
 @media (max-height: 500px) and (orientation: landscape) {
-    .navbar-inner {
-        gap: var(--space-1);
-        padding: var(--space-1) var(--space-2);
-    }
-
-    .filter-input {
-        min-height: 36px;
-    }
-
-    .navbar-icon-btn,
-    .filter-toggle {
-        min-height: 36px;
-        width: 36px;
-        height: 36px;
-    }
-
-    .cat-drop-btn {
-        padding: 2px 10px;
-        font-size: var(--text-xs);
-    }
-
     .placeholder-caption {
         display: none;
     }
@@ -1602,37 +1583,10 @@ body.fs-idle .camera-cell.fullscreen .fullscreen-close {
     }
 }
 
-/* Navigasi mobile menyatu (<=1100px atau perangkat sentuh): perlakuan
-   identik dengan mobile <=768px — baris pencarian penuh, kontrol rinci
-   di sheet. Tanpa hamburger/toggle. */
+/* Navigasi desktop sempit: tetap satu baris agar posisi tombol kategori
+   dan elemen navbar lain tidak bergeser saat lebar jendela berubah. */
 @media (max-width: 1100px), (hover: none) {
-    .navbar-inner {
-        flex-wrap: wrap;
-        justify-content: center;
-        padding: 7px;
-        gap: 8px;
-        width: auto;
-        max-width: 95%;
-    }
-
-    .filter-divider {
-        display: none;
-    }
-
-    #status-filter {
-        display: none;
-    }
-
-    .search-row {
-        flex: 1 1 100%;
-        width: 100%;
-    }
-
-    .navbar-icon-btn {
-        width: 44px;
-        height: 44px;
-    }
-
+    #status-filter,
     #refresh-btn,
     #select-btn {
         display: none;
@@ -1642,13 +1596,9 @@ body.fs-idle .camera-cell.fullscreen .fullscreen-close {
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 44px;
-        height: 44px;
     }
 
     .navbar-link {
-        width: 100%;
-        text-align: center;
         min-height: 44px;
         display: flex;
         align-items: center;
