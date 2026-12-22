@@ -34,11 +34,6 @@ let camerasMap = new Map(cameras.map((c) => [c.id, c]));
 let currentCameraStates = {};
 let searchQuery = "";
 const CATEGORY_SET_KEY = "monitoring.categories.v1";
-const GRID_ASPECT = 16 / 9;
-const GRID_MIN_CELL_WIDTH = 280;
-const GRID_TOUCH_MAX_COLS = 3;
-const GRID_TOUCH_QUERY =
-    "(max-width: 768px), (hover: none) and (max-width: 1400px)";
 function allCategorySlugs() {
     const boxes = [
         ...document.querySelectorAll(
@@ -705,98 +700,6 @@ function initObserver() {
     });
 }
 
-let _gridLayoutRaf = 0;
-
-function scheduleGridLayout() {
-    if (_gridLayoutRaf) return;
-    _gridLayoutRaf = requestAnimationFrame(() => {
-        _gridLayoutRaf = 0;
-        layoutGrid();
-    });
-}
-
-function computeDesktopGridLayout(count, availW, availH, colGap, rowGap) {
-    let best = null;
-    for (let cols = 1; cols <= count; cols++) {
-        const rows = Math.ceil(count / cols);
-        const maxCellW = (availW - colGap * (cols - 1)) / cols;
-        const maxCellH = (availH - rowGap * (rows - 1)) / rows;
-        if (maxCellW <= 0 || maxCellH <= 0) continue;
-        const cellW = Math.floor(Math.min(maxCellW, maxCellH * GRID_ASPECT));
-        if (cellW <= 0) continue;
-        const cellH = cellW / GRID_ASPECT;
-        const waste = cols * rows - count;
-        const score = cellW;
-        if (
-            !best ||
-            score > best.score + 0.001 ||
-            (Math.abs(score - best.score) <= 0.001 && waste < best.waste)
-        ) {
-            best = { cols, rows, cellW, cellH, waste, score };
-        }
-    }
-    if (!best) {
-        const cols = Math.min(count, 4);
-        const rows = Math.ceil(count / cols);
-        return { cols, rows, cellW: 1, cellH: 1 / GRID_ASPECT, waste: 0, score: 1 };
-    }
-    return best;
-}
-
-function computeScrollGridCols(count, availW, gap) {
-    const maxByWidth = Math.floor(
-        (availW + gap) / (GRID_MIN_CELL_WIDTH + gap),
-    );
-    return Math.max(1, Math.min(count, GRID_TOUCH_MAX_COLS, maxByWidth || 1));
-}
-
-function layoutGrid() {
-    const cells = grid.querySelectorAll(".camera-cell");
-    let visibleCount = 0;
-    cells.forEach((cell) => {
-        if (cell.style.display !== "none") visibleCount++;
-    });
-
-    const touchLayout = window.matchMedia(GRID_TOUCH_QUERY).matches;
-    grid.classList.toggle("is-scroll", touchLayout);
-
-    if (visibleCount === 0) {
-        grid.style.gridTemplateColumns = "";
-        grid.style.gridTemplateRows = "";
-        return;
-    }
-
-    const style = getComputedStyle(grid);
-    const padLeft = parseFloat(style.paddingLeft) || 0;
-    const padRight = parseFloat(style.paddingRight) || 0;
-    const padTop = parseFloat(style.paddingTop) || 0;
-    const padBottom = parseFloat(style.paddingBottom) || 0;
-    const availW = Math.max(0, grid.clientWidth - padLeft - padRight);
-    const availH = Math.max(0, grid.clientHeight - padTop - padBottom);
-    const colGap = parseFloat(style.columnGap) || 0;
-    const rowGap = parseFloat(style.rowGap) || 0;
-    if (!availW) return;
-
-    if (touchLayout) {
-        const cols = computeScrollGridCols(visibleCount, availW, colGap);
-        grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-        grid.style.gridTemplateRows = "";
-        return;
-    }
-
-    if (!availH) return;
-
-    const best = computeDesktopGridLayout(
-        visibleCount,
-        availW,
-        availH,
-        colGap,
-        rowGap,
-    );
-    grid.style.gridTemplateColumns = `repeat(${best.cols}, ${best.cellW}px)`;
-    grid.style.gridTemplateRows = `repeat(${best.rows}, ${best.cellH}px)`;
-}
-
 function applyFilters() {
     const visibleIds = getFilteredIds();
     let visibleCount = 0;
@@ -814,6 +717,76 @@ function applyFilters() {
         cell.style.display = show ? "" : "none";
         if (show) visibleCount++;
     });
+
+    const vw = window.innerWidth;
+    const vh = grid.clientHeight || window.innerHeight;
+    // Lanskap pendek (HP landscape): tampilkan sebagai umpan scroll
+    // vertikal alih-alih force-fit yang menghasilkan irisan tipis.
+    const shortLandscape = vh <= 500 && vw > vh;
+    grid.classList.toggle("scroll-feed", shortLandscape);
+    const targetAspect = 16 / 9;
+    const isMobile = vw <= 768 || touchLandscapeDock();
+    const isLandscape = vw > vh;
+    let maxCols;
+    if (isMobile && isLandscape) {
+        maxCols = 3;
+    } else if (isMobile) {
+        maxCols = 2;
+    } else {
+        maxCols = 4;
+    }
+
+    let cols, rows;
+
+    if (visibleCount <= 1) {
+        cols = 1;
+        rows = 1;
+    } else {
+        let bestDiff = Infinity;
+        cols = 1;
+        rows = visibleCount;
+
+        for (let c = 1; c <= Math.min(visibleCount, maxCols); c++) {
+            const r = Math.ceil(visibleCount / c);
+            const cellW = vw / c;
+            const cellH = vh / r;
+            const aspect = cellW / cellH;
+            const diff = Math.abs(aspect - targetAspect);
+
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                cols = c;
+                rows = r;
+            }
+        }
+
+        const remainder = visibleCount % cols;
+        const cells = grid.querySelectorAll(
+            '.camera-cell:not([style*="display: none"])',
+        );
+        cells.forEach((cell) => (cell.style.justifySelf = ""));
+        if (remainder !== 0) {
+            const lastRowStart = cells.length - remainder;
+            for (let i = lastRowStart; i < cells.length; i++) {
+                cells[i].style.justifySelf = "start";
+            }
+        }
+    }
+
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    if (shortLandscape) {
+        const feedCols = vw < 600 ? 1 : 2;
+        grid.style.gridTemplateColumns = `repeat(${feedCols}, 1fr)`;
+        const feedGap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+        const feedW = grid.clientWidth || vw;
+        const feedRowH = Math.max(
+            120,
+            Math.round((((feedW - feedGap * (feedCols - 1)) / feedCols) * 9) / 16),
+        );
+        const feedRows = Math.max(1, Math.ceil(visibleCount / feedCols));
+        grid.style.gridTemplateRows = `repeat(${feedRows}, ${feedRowH}px)`;
+    }
 
     let emptyMsg = grid.querySelector(".empty-message");
     if (visibleCount === 0) {
@@ -833,7 +806,6 @@ function applyFilters() {
         const selected = cameraSelection === null ? cameras.length : cameraSelection.size;
         cameraCount.textContent = `${visibleCount} visible / ${selected} selected`;
     }
-    layoutGrid();
     syncCategoryDropdowns();
     refreshCellStates();
 }
@@ -2154,7 +2126,9 @@ searchInput?.addEventListener("focus", () => {
 });
 searchInput?.addEventListener("blur", scheduleNavbarHide);
 
-window.addEventListener("resize", scheduleGridLayout);
+window.addEventListener("resize", debounce(() => {
+    applyFilters();
+}, 150));
 
 window.addEventListener("beforeunload", () => {
     cleanupStreamManagers();
@@ -2273,9 +2247,6 @@ function initPage() {
     initInfoModal();
     initObserver();
     initPatrolToast();
-    if (typeof ResizeObserver !== "undefined") {
-        new ResizeObserver(scheduleGridLayout).observe(grid);
-    }
     applyFilters();
     initStaggeredBurst();
     initFsBar();

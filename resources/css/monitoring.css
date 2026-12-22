@@ -128,28 +128,6 @@ body {
     background: #000;
     overflow: hidden;
     position: relative;
-    align-content: center;
-    justify-content: center;
-}
-
-.camera-grid.is-scroll {
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    align-content: start;
-    justify-content: start;
-    -webkit-overflow-scrolling: touch;
-}
-
-.camera-grid.is-scroll .camera-cell:not(.fullscreen) {
-    aspect-ratio: 16 / 9;
-    width: 100%;
-    height: auto;
-}
-
-.camera-grid.is-scroll .camera-cell:not(.fullscreen) video {
-    position: absolute;
-    inset: 0;
 }
 
 /* Camera Cell */
@@ -194,7 +172,7 @@ body {
 .camera-cell video {
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    object-fit: cover;
     display: block;
     will-change: transform;
 }
@@ -1474,6 +1452,23 @@ body.fs-idle .camera-cell.fullscreen .fullscreen-close {
     }
 }
 
+/* Mode umpan scroll: dipakai saat viewport pendek-lanskap (HP landscape).
+   Sel berasio 16/9 alami dan grid men-scroll vertikal. */
+.camera-grid.scroll-feed {
+    overflow-y: auto;
+    align-content: start;
+}
+
+.camera-grid.scroll-feed .camera-cell {
+    aspect-ratio: 16 / 9;
+    min-height: 120px;
+}
+
+.camera-grid.scroll-feed .camera-cell video {
+    position: absolute;
+    inset: 0;
+}
+
 /* Chrome ramping + konten sel padat untuk lanskap pendek */
 @media (max-height: 500px) and (orientation: landscape) {
     .navbar-inner {
@@ -1522,7 +1517,7 @@ body.fs-idle .camera-cell.fullscreen .fullscreen-close {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .camera-grid.is-scroll {
+    .camera-grid.scroll-feed {
         scroll-behavior: auto;
     }
 }
