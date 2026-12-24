@@ -122,20 +122,32 @@ class StreamUrlResolver
     public function applyProxy(string $url): string
     {
         $prefix = config('services.hls.proxy_prefix');
-        $domains = config('services.hls.proxy_domains', []);
+        $upstream = config('services.hls.proxy_upstream');
 
-        if (! is_string($prefix) || $prefix === '' || ! is_array($domains)) {
+        if (! is_string($prefix) || ! is_string($upstream)) {
             return $url;
         }
 
-        foreach ($domains as $domain) {
-            if (! is_string($domain) || $domain === '') {
-                continue;
-            }
-            $url = str_replace($domain, $prefix, $url);
+        $prefix = rtrim(trim($prefix), '/');
+        $upstream = rtrim(trim($upstream), '/');
+
+        if (! str_starts_with($prefix, '/') || $prefix === '') {
+            return $url;
         }
 
-        return $url;
+        $scheme = parse_url($upstream, PHP_URL_SCHEME);
+        $host = parse_url($upstream, PHP_URL_HOST);
+        if (! in_array($scheme, ['http', 'https'], true) || ! is_string($host) || $host === '') {
+            return $url;
+        }
+
+        if ($url !== $upstream && ! str_starts_with($url, $upstream.'/')) {
+            return $url;
+        }
+
+        $path = substr($url, strlen($upstream));
+
+        return $prefix.($path === '' ? '/' : $path);
     }
 
     /**

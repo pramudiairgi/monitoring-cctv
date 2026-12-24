@@ -19,6 +19,7 @@ storage/*.key
 bootstrap/cache/*.php
 backups
 deploy
+docker/certbot/www
 docker-compose.yml
 compose*.yaml
 coverage

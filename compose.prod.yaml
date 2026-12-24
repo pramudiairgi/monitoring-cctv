@@ -1,5 +1,11 @@
 name: monitoring-cctv
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 x-app-image: &app-image "${APP_IMAGE:-ghcr.io/pramudiairgi/monitoring-cctv}:${IMAGE_TAG:-latest}"
 x-nginx-image: &nginx-image "${NGINX_IMAGE:-ghcr.io/pramudiairgi/monitoring-cctv-nginx}:${IMAGE_TAG:-latest}"
 
@@ -29,6 +35,9 @@ services:
   # Runs as root so the entrypoint can fix ownership of fresh named volumes.
   init:
     image: *app-image
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     user: "0:0"
     env_file: .env
     environment: *app-env
@@ -41,14 +50,19 @@ services:
       - -c
       - |
         set -e
+        php artisan config:clear
         php artisan package:discover --ansi
         php artisan migrate --force
+        php artisan optimize:clear
         php artisan optimize
         chown -R www-data:www-data storage bootstrap/cache
     restart: "no"
 
   app:
     image: *app-image
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     user: "33:33"
     env_file: .env
     environment: *app-env
@@ -71,6 +85,9 @@ services:
 
   queue:
     image: *app-image
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     user: "33:33"
     env_file: .env
     environment: *app-env
@@ -87,6 +104,9 @@ services:
 
   scheduler:
     image: *app-image
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     user: "33:33"
     env_file: .env
     environment: *app-env
@@ -103,8 +123,13 @@ services:
 
   nginx:
     image: *nginx-image
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     environment:
       SERVER_NAME: ${SERVER_NAME:-live.polisihebat.org}
+      HLS_PROXY_PREFIX: ${HLS_PROXY_PREFIX:-}
+      HLS_PROXY_UPSTREAM: ${HLS_PROXY_UPSTREAM:-}
     volumes:
       - ./docker/nginx/templates/${NGINX_TEMPLATE:-http.conf.template}:/etc/nginx/templates/default.conf.template:ro
       - ./docker/certbot/www:/var/www/certbot:ro
@@ -117,7 +142,7 @@ services:
       app:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/up || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/up >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -126,6 +151,7 @@ services:
 
   db:
     image: postgres:15-alpine
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in .env}
       POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}

@@ -1,5 +1,11 @@
 name: monitoring-cctv-dev
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 x-app-build: &app-build
   context: .
   target: development
@@ -8,7 +14,7 @@ x-app-build: &app-build
 
 x-app-env: &app-env
   APP_ENV: local
-  APP_URL: http://localhost:8000
+  APP_URL: ${APP_URL:-http://localhost:8000}
   DB_CONNECTION: pgsql
   DB_HOST: db
   DB_PORT: "5432"
@@ -46,6 +52,7 @@ services:
   # Applies pending migrations before app/queue/scheduler start.
   init:
     build: *app-build
+    logging: *default-logging
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
     env_file: .env
     environment: *app-env
@@ -59,6 +66,7 @@ services:
 
   app:
     build: *app-build
+    logging: *default-logging
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
     env_file: .env
     environment: *app-env
@@ -85,6 +93,7 @@ services:
 
   queue:
     build: *app-build
+    logging: *default-logging
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
     env_file: .env
     environment: *app-env
@@ -101,6 +110,7 @@ services:
 
   scheduler:
     build: *app-build
+    logging: *default-logging
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
     env_file: .env
     environment: *app-env
@@ -121,8 +131,10 @@ services:
       target: vite
       args:
         COMPOSER_DEV: "1"
+    logging: *default-logging
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
     environment:
+      APP_URL: ${APP_URL:-http://localhost:8000}
       VITE_CACHE_DIR: /tmp/vite
       VITE_ORIGIN: ${VITE_ORIGIN:-http://localhost:5173}
       VITE_HMR_HOST: ${VITE_HMR_HOST:-localhost}
@@ -144,6 +156,7 @@ services:
 
   db:
     image: postgres:15-alpine
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${DB_DATABASE:-cctv_monitoring}
       POSTGRES_USER: ${DB_USERNAME:-postgres}
@@ -162,6 +175,7 @@ services:
 
   mailpit:
     image: axllent/mailpit:latest
+    logging: *default-logging
     ports:
       - "127.0.0.1:8025:8025"
     environment:

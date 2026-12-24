@@ -40,7 +40,8 @@ docker compose exec app php artisan db:seed --force
 - PostgreSQL from host: `127.0.0.1:5431` (containers use `db:5432`)
 
 If your host UID/GID is not `1000`, set `DOCKER_UID`/`DOCKER_GID` in `.env`.
-See [DEPLOYMENT.md](DEPLOYMENT.md) for details and production setup.
+For LAN access/HMR from another device, set `APP_URL`, `VITE_ORIGIN`, and `VITE_HMR_HOST`
+to your host IP in `.env`. See [DEPLOYMENT.md](DEPLOYMENT.md) for details, Git Flow, and production setup.
 
 ## Native Development (optional)
 
@@ -67,6 +68,7 @@ Copy `.env.example` to `.env`. Docker Compose overrides database connection valu
 Native development uses `DB_HOST=127.0.0.1` and your local PostgreSQL port.
 
 ```env
+APP_URL=http://localhost:8000
 DB_CONNECTION=pgsql
 DB_HOST=db
 DB_PORT=5432
@@ -109,7 +111,8 @@ do not use Redis; cache, sessions, and queues use the database.
 - **Cell states**: playing video, `Memuat tayangan...` (loading),
   `Online — klik untuk putar` (standby), offline overlay. Live counter
   (`Live N/M`) in the navbar.
-- Camera streams are HLS served directly by the camera server (no Laravel proxy).
+- Camera streams are HLS served directly by the camera server; an optional Nginx `/hls/`
+  reverse proxy can be enabled via `HLS_PROXY_PREFIX` + `HLS_PROXY_UPSTREAM`.
 
 ### Admin panel (`/admin`)
 
@@ -196,16 +199,27 @@ Actions and pushed to GHCR:
 - `ghcr.io/pramudiairgi/monitoring-cctv` — PHP-FPM app, `init` release job, queue, scheduler
 - `ghcr.io/pramudiairgi/monitoring-cctv-nginx` — nginx static assets + reverse proxy
 
-Common services: `init` (migrations + cache warmup), `app`, `queue`, `scheduler`, `nginx`,
-`db` (PostgreSQL, internal only). No Redis is required. `deploy/deploy.sh` pulls the
-requested tag, backs up the database, starts the stack, and health-checks `/up`.
+Common services: `init` (cache clear, migrations, cache warmup), `app`, `queue`, `scheduler`,
+`nginx`, `db` (PostgreSQL, internal only). No Redis is required. `deploy/deploy.sh` pulls the
+requested tag, backs up PostgreSQL + storage, starts the stack, and health-checks `/up`
+(including HTTPS and HTTP→HTTPS redirect when `NGINX_TEMPLATE=https.conf.template`).
+HTTPS mode automatically includes `compose.prod.https.yaml`.
 
-Auto-deploy runs on every push to `main` via `.github/workflows/deploy.yml`
-(requires `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, optional `DEPLOY_PORT` and
-`DEPLOY_APP_DIR`). `APP_KEY` and `DB_PASSWORD` live only in the server's `.env`.
+Deploys are Git Flow based:
+
+- `main` is production history; `develop` is integration; work happens on `feat/*`/`fix/*`
+  and `release/vX.Y.Z` branches.
+- Pull requests to `main`/`develop` run `.github/workflows/ci.yml` (Pint, PHPUnit, Vite build,
+  Compose validation, and non-pushing Docker builds of production + nginx images).
+- `.github/workflows/deploy.yml` runs only on pushed `v*` tags or manual `workflow_dispatch`
+  (with `production` environment approval). Pushing to `main` does **not** deploy.
+
+Required GitHub secrets in the `production` environment: `DEPLOY_HOST`, `DEPLOY_USER`,
+`DEPLOY_SSH_KEY`, optional `DEPLOY_PORT` and `DEPLOY_APP_DIR`. `APP_KEY` and `DB_PASSWORD`
+live only in the server's `.env`.
 
 ```bash
-# Manual deploy / rollback on the server (after fetching main)
+# Manual deploy / code-only rollback on the server (after fetching the release commit)
 bash deploy/deploy.sh <tag-or-commit-sha>
 ```
 
@@ -217,9 +231,10 @@ docker compose -f compose.prod.yaml exec app php artisan db:seed --force
 
 Then change the default admin password immediately (`admin@monitoring.com` / `katasandi`).
 Production env template: `deploy/.env.production.example`. Backups: automatic pre-deploy
-dump in `backups/` plus `deploy/backup-cron.example`. HTTPS can be enabled later via
-`compose.prod.https.yaml` — see [DEPLOYMENT.md](DEPLOYMENT.md) for full server setup,
-GHCR login, backups, rollback, and HTTPS steps.
+PostgreSQL + storage backups in `backups/`, plus nightly cron via `deploy/backup-cron.example`
+with retention and an optional offsite hook. HTTPS uses `compose.prod.https.yaml` and
+Certbot — see [DEPLOYMENT.md](DEPLOYMENT.md) for full server setup, Git Flow commands,
+GHCR login, backups/restore, rollback, and HTTPS/Certbot steps.
 
 ## Project Structure
 

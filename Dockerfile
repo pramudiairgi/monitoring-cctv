@@ -54,7 +54,8 @@ ARG COMPOSER_DEV
 
 COPY . .
 
-RUN mkdir -p \
+RUN --mount=type=cache,target=/tmp/composer/cache \
+    mkdir -p \
         bootstrap/cache \
         storage/app/public \
         storage/framework/cache/data \
@@ -106,7 +107,9 @@ EXPOSE 9000 8000
 # ---------------------------------------------------------------------------
 FROM php-deps AS production
 
-COPY docker/php/php-prod.ini /usr/local/etc/php/conf.d/99-app-prod.ini
+# Must sort after 99-app.ini: PHP loads conf.d files alphabetically, and a
+# later 99-app.ini would otherwise re-enable opcache.validate_timestamps.
+COPY docker/php/php-prod.ini /usr/local/etc/php/conf.d/99-zz-app-prod.ini
 COPY --from=assets /app/public/build /var/www/html/public/build
 
 RUN mkdir -p \
@@ -126,6 +129,10 @@ EXPOSE 9000
 # ---------------------------------------------------------------------------
 FROM nginx:1.27-alpine AS nginx
 
+COPY docker/nginx/snippets/ /etc/nginx/snippets/
+COPY docker/nginx/entrypoint.d/ /docker-entrypoint.d/
+RUN apk add --no-cache curl \
+    && chmod +x /docker-entrypoint.d/*.sh
 COPY --from=php-deps /var/www/html/public /var/www/html/public
 COPY --from=assets /app/public/build /var/www/html/public/build
 

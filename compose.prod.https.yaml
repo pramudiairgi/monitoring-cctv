@@ -1,15 +1,17 @@
-# Optional HTTPS override. Use after certificates exist on the host:
+# HTTPS override for the production stack. deploy/deploy.sh selects this file
+# automatically whenever NGINX_TEMPLATE=https.conf.template in .env, so manual
+# compose invocations should include both files while HTTPS is enabled:
 #
-#   NGINX_TEMPLATE=https.conf.template in .env
-#   docker compose -f compose.prod.yaml -f compose.prod.https.yaml up -d
+#   docker compose -f compose.prod.yaml -f compose.prod.https.yaml ps
 #
-# Requires /etc/letsencrypt on the host with a certificate for SERVER_NAME.
-# Keep HTTP_PORT=80 so port 80 can serve ACME challenges and redirect to HTTPS.
+# Requires a certificate for SERVER_NAME under CERTBOT_DIR (default
+# /etc/letsencrypt). Keep HTTP_PORT=80 so port 80 can serve ACME challenges
+# and redirect to HTTPS.
 services:
   nginx:
     ports:
-      - "443:443"
+      - "${HTTPS_PORT:-443}:443"
     volumes:
-      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ${CERTBOT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null --no-check-certificate https://127.0.0.1/up || exit 1"]
+      test: ["CMD-SHELL", "curl -fsSk https://127.0.0.1/up >/dev/null || exit 1"]

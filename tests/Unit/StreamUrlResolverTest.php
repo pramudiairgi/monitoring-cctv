@@ -130,17 +130,44 @@ class StreamUrlResolverTest extends TestCase
         );
     }
 
-    public function test_applies_proxy_and_skips_empty_domains(): void
+    public function test_applies_proxy_only_to_the_configured_upstream(): void
     {
         config([
-            'services.hls.proxy_prefix' => '/hls',
-            'services.hls.proxy_domains' => ['', 'https://livepantau.semarangkota.go.id'],
+            'services.hls.proxy_prefix' => '/hls/',
+            'services.hls.proxy_upstream' => 'https://livepantau.semarangkota.go.id/',
         ]);
 
         $this->assertSame(
             '/hls/41bedb9a-b93f-4f7d-b1a4-b6d0bc166c7d/video1_stream.m3u8',
             $this->resolver->applyProxy('https://livepantau.semarangkota.go.id/41bedb9a-b93f-4f7d-b1a4-b6d0bc166c7d/video1_stream.m3u8')
         );
+
+        $this->assertSame(
+            '/hls/',
+            $this->resolver->applyProxy('https://livepantau.semarangkota.go.id/')
+        );
+
+        $this->assertSame(
+            'https://media.pcctabessmg.xyz:5443/LiveApp/streams/abc.m3u8',
+            $this->resolver->applyProxy('https://media.pcctabessmg.xyz:5443/LiveApp/streams/abc.m3u8')
+        );
+    }
+
+    public function test_ignores_incomplete_or_invalid_proxy_configuration(): void
+    {
+        config([
+            'services.hls.proxy_prefix' => 'hls',
+            'services.hls.proxy_upstream' => 'https://livepantau.semarangkota.go.id',
+        ]);
+
+        $url = 'https://livepantau.semarangkota.go.id/stream/video1_stream.m3u8';
+        $this->assertSame($url, $this->resolver->applyProxy($url));
+
+        config([
+            'services.hls.proxy_prefix' => '/hls',
+            'services.hls.proxy_upstream' => null,
+        ]);
+        $this->assertSame($url, $this->resolver->applyProxy($url));
     }
 
     public function test_returns_unique_origins_for_active_providers(): void
