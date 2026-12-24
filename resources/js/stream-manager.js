@@ -335,7 +335,7 @@ export default class StreamManager {
         if (this.hls) {
             try {
                 this.hls.destroy();
-            } catch (e) {
+            } catch {
                 /* ignore */
             }
             this.hls = null;

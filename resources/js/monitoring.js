@@ -72,11 +72,11 @@ function persistCategorySet() {
     } catch {}
 }
 let selectedCategories = loadCategorySet();
-let selectedStatus = "online";
 let fullscreenCameraId = null;
 let gridFullscreen = false;
 let cameraSelection = null;
 let navbarTimeout = null;
+let isSearchNavbarFocused = false;
 let streamManagers = new Map();
 let initQueue = new Map();
 let observer = null;
@@ -163,7 +163,6 @@ let _streamQueue = [];
 const grid = document.getElementById("camera-grid");
 const cameraNames = new Map(cameras.map((c) => [c.id, c.name]));
 const searchInput = document.getElementById("search");
-const liveCounter = document.getElementById("live-counter");
 const manualPlayIds = new Set();
 const mutedIds = new Set();
 const cameraCount = document.getElementById("camera-count");
@@ -216,13 +215,7 @@ const telemetry = {
 };
 
 function getFilteredIds() {
-    let filtered = cameras;
-
-    if (selectedStatus === "online") {
-        filtered = filtered.filter((c) => c.status === "online");
-    } else if (selectedStatus === "offline") {
-        filtered = filtered.filter((c) => c.status !== "online");
-    }
+    let filtered = cameras.filter((c) => c.status === "online");
 
     if (selectedCategories.size > 0) {
         filtered = filtered.filter((c) => selectedCategories.has(c.category));
@@ -590,8 +583,6 @@ async function pollLocalJson() {
             if (newStatus === "online") {
                 if (prevStatus === "offline") {
                     cell.querySelector("video").style.display = "";
-                    const overlay = cell.querySelector(".camera-offline-overlay");
-                    if (overlay) overlay.style.display = "none";
                     updateBadge(cell, "online");
                     cell.style.order = "-1";
 
@@ -626,8 +617,6 @@ async function pollLocalJson() {
                     if (pt) pt.textContent = `${newCam.name} - Offline`;
                     setPlaceholderIcon(cell, "offline");
                     cell.querySelector("video").style.display = "none";
-                    const overlay = cell.querySelector(".camera-offline-overlay");
-                    if (overlay) overlay.style.display = "";
                 }
                 updateBadge(cell, "offline");
             }
@@ -878,7 +867,6 @@ function enforceAutoPlayCap() {
         streamManagers.delete(id);
         resetCellToPlaceholder(id);
     });
-    updateLiveCounter();
 }
 
 const ICON_PLAY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>`;
@@ -969,18 +957,7 @@ function refreshCellStates() {
         }
         resetCellToPlaceholder(id);
     });
-    updateLiveCounter();
     updateFsBar();
-}
-
-function updateLiveCounter() {
-    if (!liveCounter) return;
-    let online = 0;
-    cameras.forEach((c) => {
-        const cell = document.querySelector(`.camera-cell[data-id="${c.id}"]`);
-        if (cell && cell.style.display !== "none" && c.status === "online") online++;
-    });
-    liveCounter.textContent = `Live ${streamManagers.size}/${online}`;
 }
 
 function toggleManualPlay(cameraId) {
@@ -1451,11 +1428,13 @@ document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
 
 function scheduleNavbarHide() {
     clearTimeout(navbarTimeout);
+    if (isSearchNavbarFocused) return;
     const delay =
         fullscreenCameraId !== null
             ? NAVBAR_HIDE_DELAY
             : NAVBAR_HIDE_DELAY_GRID;
     navbarTimeout = setTimeout(() => {
+        if (isSearchNavbarFocused) return;
         navbar.classList.add("hidden");
     }, delay);
 }
@@ -1698,6 +1677,7 @@ document.addEventListener("keydown", (e) => {
 syncCategoryDropdowns();
 
 grid?.addEventListener("click", (e) => {
+    if (document.body.classList.contains("sheet-open")) return;
     const closeBtn = e.target.closest(".fullscreen-close");
     if (closeBtn) {
         exitFullscreen();
@@ -1736,6 +1716,7 @@ grid?.addEventListener("stream-audio", (e) => {
 });
 
 grid?.addEventListener("keydown", (e) => {
+    if (document.body.classList.contains("sheet-open")) return;
     if (e.key === "Enter" || e.key === " ") {
         const closeBtn = e.target.closest(".fullscreen-close");
         if (closeBtn) return;
@@ -1834,18 +1815,39 @@ function initFilterSheet() {
     const closeBtn = document.getElementById("filter-sheet-close");
     const refreshBtn = document.getElementById("refresh-btn-sheet");
     const selectBtn = document.getElementById("select-btn-sheet");
+    const gridEl = document.getElementById("camera-grid");
+
+    // Portal overlay + sheet ke root agar tidak berada di dalam stacking
+    // context grid/HUD dan tetap di atas video.
+    if (overlay && overlay.parentElement !== document.body) {
+        document.body.appendChild(overlay);
+    }
+    if (sheet && sheet.parentElement !== document.body) {
+        document.body.appendChild(sheet);
+    }
+
+    function syncSheetState(open) {
+        sheet?.setAttribute("aria-hidden", String(!open));
+        overlay?.setAttribute("aria-hidden", String(!open));
+        document.body.classList.toggle("sheet-open", open);
+        if (gridEl) {
+            if (open) gridEl.setAttribute("inert", "");
+            else gridEl.removeAttribute("inert");
+        }
+        document.body.style.overflow = open ? "hidden" : "";
+    }
 
     function openSheet() {
         syncCategoryDropdowns();
         sheet?.classList.add("open");
         overlay?.classList.add("open");
-        document.body.style.overflow = "hidden";
+        syncSheetState(true);
     }
 
     function closeSheet() {
         sheet?.classList.remove("open");
         overlay?.classList.remove("open");
-        document.body.style.overflow = "";
+        syncSheetState(false);
     }
 
     toggleBtn?.addEventListener("click", openSheet);
@@ -1929,9 +1931,7 @@ function initFilterSheet() {
             .forEach((c) => {
                 const selected = cameraSelection === null || cameraSelection.has(c.id);
                 const li = document.createElement("li");
-                li.className = "panel-camera-item";
                 const name = document.createElement("span");
-                name.className = "truncate pr-3";
                 name.textContent = toTitleCase(c.name);
                 const toggle = document.createElement("button");
                 toggle.type = "button";
@@ -1968,7 +1968,8 @@ function initFilterSheet() {
         const f = (n) => Math.round(n * 100) / 100;
         return (
             `M${f(r)},0 H${f(w - r)} Q${f(w)},0 ${f(w)},${f(r)} ` +
-            `V${f(h)} H${f(cx + hw)} ` +
+            `V${f(h - r)} Q${f(w)},${f(h)} ${f(w - r)},${f(h)} ` +
+            `H${f(cx + hw)} ` +
             `C${f(cx + X(43))},${f(h)} ${f(cx + X(36))},${f(h)} ${f(cx + X(30))},${f(h - Y(9))} ` +
             `C${f(cx + X(23))},${f(h - Y(19))} ${f(cx + X(15))},${f(h - Y(28))} ${f(cx)},${f(h - Y(28))} ` +
             `C${f(cx - X(15))},${f(h - Y(28))} ${f(cx - X(23))},${f(h - Y(19))} ${f(cx - X(30))},${f(h - Y(9))} ` +
@@ -1977,25 +1978,67 @@ function initFilterSheet() {
         );
     }
 
+    function dockPathFor(w, h, dockH, hw, hh) {
+        const f = (n) => Math.round(n * 100) / 100;
+        const r = dockH / 2;
+        const cx = w / 2;
+        const yTop = h - dockH;
+        const sx = hw / 56;
+        const sy = hh / 28;
+        const left = cx - hw;
+        const right = cx + hw;
+        const hill =
+            `C${f(left + 13 * sx)},${f(yTop)} ${f(left + 20 * sx)},${f(yTop)} ${f(left + 26 * sx)},${f(yTop - 9 * sy)} ` +
+            `C${f(left + 33 * sx)},${f(yTop - 19 * sy)} ${f(left + 41 * sx)},${f(yTop - hh)} ${f(cx)},${f(yTop - hh)} ` +
+            `C${f(cx + 15 * sx)},${f(yTop - hh)} ${f(cx + 23 * sx)},${f(yTop - 19 * sy)} ${f(cx + 30 * sx)},${f(yTop - 9 * sy)} ` +
+            `C${f(cx + 36 * sx)},${f(yTop)} ${f(cx + 43 * sx)},${f(yTop)} ${f(right)},${f(yTop)}`;
+        return {
+            rim:
+                `M0,${f(h)} V${f(yTop + r)} Q0,${f(yTop)} ${f(r)},${f(yTop)} H${f(left)} ` +
+                `${hill} H${f(w - r)} Q${f(w)},${f(yTop)} ${f(w)},${f(yTop + r)} V${f(h)}`,
+            clip:
+                `M${f(r)},${f(yTop)} H${f(left)} ${hill} H${f(w - r)} ` +
+                `Q${f(w)},${f(yTop)} ${f(w)},${f(yTop + r)} V${f(h)} H0 V${f(yTop + r)} ` +
+                `Q0,${f(yTop)} ${f(r)},${f(yTop)} Z`,
+        };
+    }
+
     function layoutValleys() {
         const hillEl = document.querySelector(".dock-hill");
         const hillHW = hillEl && hillEl.offsetWidth ? Math.round(hillEl.offsetWidth / 2) : 72;
-        const hillHH =
-            hillEl && hillEl.offsetHeight
-                ? Math.max(16, Math.round((hillEl.offsetHeight * 6) / 7))
-                : 24;
+        const hillH = hillEl && hillEl.offsetHeight ? hillEl.offsetHeight : 24;
+        const hillHH = hillEl && hillEl.offsetHeight
+            ? Math.max(16, Math.round((hillEl.offsetHeight * 6) / 7))
+            : 24;
+        const dockBg = document.querySelector(".dock-bg");
+        const dockEl = document.getElementById("dock");
+        if (dockBg && dockEl) {
+            const w = dockBg.offsetWidth;
+            const h = dockBg.offsetHeight;
+            const dockH = dockEl.offsetHeight;
+            if (w && h && dockH) {
+                const dockPath = dockPathFor(w, h, dockH, hillHW, hillH);
+                document.getElementById("dockClipPath")?.setAttribute("d", dockPath.clip);
+                document.getElementById("dockRimPath")?.setAttribute("d", dockPath.rim);
+            }
+        }
         const jobs = [
-            ["filter-sheet", "valleyPath", 32, hillHW, hillHH],
-            ["shortcuts-popup", "shortcutsPath", 24, hillHW, hillHH],
-            ["camera-popup", "cameraPath", 24, hillHW, hillHH],
+            ["filter-sheet-clip", "valleyPath", "valleyRimPath", 32, hillHW, hillHH],
+            ["shortcuts-clip", "shortcutsPath", "shortcutsRimPath", 24, hillHW, hillHH],
+            ["camera-clip", "cameraPath", "cameraRimPath", 24, hillHW, hillHH],
         ];
-        jobs.forEach(([elId, pathId, r, hw, hh]) => {
+        jobs.forEach(([elId, pathId, rimPathId, r, hw, hh]) => {
             const el = document.getElementById(elId);
             const path = document.getElementById(pathId);
+            const rimPath = document.getElementById(rimPathId);
             if (!el || !path) return;
             const w = el.offsetWidth;
             const h = el.offsetHeight;
-            if (w && h) path.setAttribute("d", valleyPathFor(w, h, r, hw, hh));
+            if (w && h) {
+                const d = valleyPathFor(w, h, r, hw, hh);
+                path.setAttribute("d", d);
+                rimPath?.setAttribute("d", d);
+            }
         });
     }
 
@@ -2110,6 +2153,7 @@ function initFilterSheet() {
     });
 
     window.addEventListener("resize", layoutValleys);
+    layoutValleys();
 }
 
 navbar?.addEventListener("mouseenter", showNavbar);
@@ -2122,9 +2166,13 @@ document.addEventListener("touchstart", () => {
 }, { passive: true });
 document.addEventListener("touchstart", showNavbar);
 searchInput?.addEventListener("focus", () => {
-    clearTimeout(navbarTimeout);
+    isSearchNavbarFocused = true;
+    showNavbar();
 });
-searchInput?.addEventListener("blur", scheduleNavbarHide);
+searchInput?.addEventListener("blur", () => {
+    isSearchNavbarFocused = false;
+    scheduleNavbarHide();
+});
 
 window.addEventListener("resize", debounce(() => {
     applyFilters();
@@ -2234,10 +2282,6 @@ function initPage() {
         if (cell.dataset.status === "online") {
             cell.style.order = "-1";
         }
-    });
-
-    document.getElementById("refresh-btn")?.addEventListener("click", () => {
-        pollLocalJson();
     });
 
     telemetry.init();
