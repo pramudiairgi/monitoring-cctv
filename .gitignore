@@ -40,3 +40,12 @@ skills-lock.json
 NUL
 TODO.md
 resources/views/vendor/
+
+# Certbot ACME challenge webroot
+docker/certbot/www/.well-known/
+
+# Local backups and dumps
+backups/
+*.sql
+*.sql.gz
+*.dump

@@ -10,16 +10,10 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('cameras', function (Blueprint $table) {
-            $table->string('provider', 64)->nullable();
-            $table->string('stream_id', 255)->nullable();
-            $table->boolean('is_live')->default(false);
-            $table->boolean('is_enabled')->default(true);
-        });
-
         $resolver = app(StreamUrlResolver::class);
-        $rows = DB::table('cameras')->select(['id', 'stream_url', 'status'])->get();
+        $rows = DB::table('cameras')->select(['id', 'stream_url', 'status'])->orderBy('id')->get();
 
+        $planned = [];
         $unmapped = [];
         $seen = [];
         $duplicates = [];
@@ -27,7 +21,7 @@ return new class extends Migration
         foreach ($rows as $row) {
             $parsed = $resolver->parseLegacyUrl($row->stream_url);
             if ($parsed === null) {
-                $unmapped[] = "#{$row->id}: {$row->stream_url}";
+                $unmapped[] = "#{$row->id}: ".($row->stream_url ?? 'NULL');
 
                 continue;
             }
@@ -40,26 +34,37 @@ return new class extends Migration
             }
             $seen[$key] = $row->id;
 
-            DB::table('cameras')
-                ->where('id', $row->id)
-                ->update([
-                    'provider' => $parsed['provider'],
-                    'stream_id' => $parsed['stream_id'],
-                    'is_live' => $row->status === 'online',
-                    'is_enabled' => true,
-                ]);
+            $planned[$row->id] = [
+                'provider' => $parsed['provider'],
+                'stream_id' => $parsed['stream_id'],
+                'is_live' => $row->status === 'online',
+                'is_enabled' => true,
+            ];
         }
 
-        if ($unmapped !== []) {
+        if ($unmapped !== [] || $duplicates !== []) {
+            $problems = [];
+            if ($unmapped !== []) {
+                $problems[] = 'unrecognized stream_url values: '.implode('; ', $unmapped);
+            }
+            if ($duplicates !== []) {
+                $problems[] = 'duplicate (provider, stream_id) values: '.implode('; ', $duplicates);
+            }
+
             throw new RuntimeException(
-                'Cannot migrate cameras with unrecognized stream_url values: '.implode('; ', $unmapped)
+                'Cannot migrate cameras table; no schema changes were applied. Fix these rows first: '.implode('. ', $problems)
             );
         }
 
-        if ($duplicates !== []) {
-            throw new RuntimeException(
-                'Cannot add unique (provider, stream_id) index due to duplicate rows: '.implode('; ', $duplicates)
-            );
+        Schema::table('cameras', function (Blueprint $table) {
+            $table->string('provider', 64)->nullable();
+            $table->string('stream_id', 255)->nullable();
+            $table->boolean('is_live')->default(false);
+            $table->boolean('is_enabled')->default(true);
+        });
+
+        foreach ($planned as $id => $values) {
+            DB::table('cameras')->where('id', $id)->update($values);
         }
 
         Schema::table('cameras', function (Blueprint $table) {
@@ -77,16 +82,10 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('cameras', function (Blueprint $table) {
-            $table->string('stream_url')->nullable();
-            $table->string('adaptive_url')->nullable();
-            $table->string('target_url')->nullable();
-            $table->enum('status', ['online', 'offline'])->default('offline');
-        });
-
         $resolver = app(StreamUrlResolver::class);
-        $rows = DB::table('cameras')->select(['id', 'provider', 'stream_id', 'is_live'])->get();
+        $rows = DB::table('cameras')->select(['id', 'provider', 'stream_id', 'is_live'])->orderBy('id')->get();
 
+        $resolved = [];
         $unresolved = [];
         foreach ($rows as $row) {
             $streamUrl = $resolver->resolve($row->provider, $row->stream_id);
@@ -96,20 +95,31 @@ return new class extends Migration
                 continue;
             }
 
-            DB::table('cameras')
-                ->where('id', $row->id)
-                ->update([
-                    'stream_url' => $streamUrl,
-                    'adaptive_url' => null,
-                    'target_url' => null,
-                    'status' => $row->is_live ? 'online' : 'offline',
-                ]);
+            $resolved[$row->id] = $streamUrl;
         }
 
         if ($unresolved !== []) {
             throw new RuntimeException(
-                'Cannot rollback cameras with unresolvable (provider, stream_id): '.implode('; ', $unresolved)
+                'Cannot rollback cameras table; no schema changes were applied. Unresolvable (provider, stream_id) rows: '.implode('; ', $unresolved)
             );
+        }
+
+        Schema::table('cameras', function (Blueprint $table) {
+            $table->string('stream_url')->nullable();
+            $table->string('adaptive_url')->nullable();
+            $table->string('target_url')->nullable();
+            $table->enum('status', ['online', 'offline'])->default('offline');
+        });
+
+        foreach ($rows as $row) {
+            DB::table('cameras')
+                ->where('id', $row->id)
+                ->update([
+                    'stream_url' => $resolved[$row->id],
+                    'adaptive_url' => null,
+                    'target_url' => null,
+                    'status' => $row->is_live ? 'online' : 'offline',
+                ]);
         }
 
         Schema::table('cameras', function (Blueprint $table) {

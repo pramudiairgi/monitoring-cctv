@@ -40,20 +40,18 @@ return [
     | HLS Proxy
     |--------------------------------------------------------------------------
     |
-    | When using nginx reverse proxy to bypass browser 6-connection limit,
-    | set HLS_PROXY_PREFIX=/hls and HLS_PROXY_DOMAINS in .env.
+    | Optional opt-in: route one HLS origin through the app's Nginx proxy.
+    | Set both values together; the prefix must start with "/" and the upstream
+    | must be an origin (scheme + host, optionally port) without a trailing path.
     |
     | Example:
     |   HLS_PROXY_PREFIX=/hls
-    |   HLS_PROXY_DOMAINS="https://livepantau.semarangkota.go.id"
+    |   HLS_PROXY_UPSTREAM=https://livepantau.semarangkota.go.id
     |
     */
     'hls' => [
         'proxy_prefix' => env('HLS_PROXY_PREFIX'),
-        'proxy_domains' => array_values(array_filter(array_map(
-            'trim',
-            explode(',', (string) env('HLS_PROXY_DOMAINS', ''))
-        ))),
+        'proxy_upstream' => env('HLS_PROXY_UPSTREAM'),
     ],
 
     'streams' => [

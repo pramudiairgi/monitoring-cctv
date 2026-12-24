@@ -1,12 +1,38 @@
-name: CI/CD Pipeline
+name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
+  push:
+    branches:
+      - develop
+      - 'release/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring, exif, pcntl, bcmath, gd, intl, zip
+
+      - name: Install Composer dependencies
+        run: composer install --optimize-autoloader --no-interaction --prefer-dist
+
+      - name: Run Pint
+        run: ./vendor/bin/pint --test
+
   test:
     runs-on: ubuntu-latest
 
@@ -22,22 +48,27 @@ jobs:
           coverage: xdebug
 
       - name: Install Composer dependencies
-        run: |
-          composer install --optimize-autoloader --no-interaction
+        run: composer install --optimize-autoloader --no-interaction --prefer-dist
 
-      - name: Copy .env
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build frontend assets
         run: |
           cp .env.example .env
           php artisan key:generate
+          npm ci
+          npm run build
 
       - name: Run tests with coverage
         env:
           CACHE_STORE: array
           QUEUE_CONNECTION: sync
           SESSION_DRIVER: array
-        run: |
-          ./vendor/bin/pint --test
-          ./vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml
+        run: ./vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml
 
       - name: Upload coverage
         uses: codecov/codecov-action@v4
@@ -45,40 +76,54 @@ jobs:
         with:
           files: ./coverage.xml
 
-  lint:
+  docker-config:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          extensions: pdo_pgsql, mbstring, exif, pcntl, bcmath, gd, intl, zip
-
-      - name: Install Composer dependencies
-        run: composer install --optimize-autoloader --no-interaction
-
-      - name: Run Pint
-        run: ./vendor/bin/pint --test
-
-  security-scan:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          extensions: pdo_pgsql, mbstring, exif, pcntl, bcmath, gd, intl, zip
-
-      - name: Install Composer dependencies
-        run: composer install --optimize-autoloader --no-interaction
-
-      - name: Security scan
+      - name: Validate development Compose config
         run: |
-          composer require --dev larastan/larastan --no-interaction || true
-          ./vendor/bin/phpstan analyse app --level=5 --no-progress || true
+          cp .env.example .env
+          docker compose -f compose.dev.yaml config -q
+
+      - name: Validate production Compose config
+        run: |
+          cp .env.production.example .env
+          docker compose -f compose.yaml config -q
+
+      - name: Validate container entrypoints
+        run: |
+          sh -n docker/php/entrypoint.sh
+          sh -n docker/nginx/entrypoint.d/25-hls-proxy.sh
+
+  docker-build:
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: production
+            scope: production
+          - target: nginx
+            scope: nginx
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build ${{ matrix.target }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          build-args: |
+            COMPOSER_DEV=0
+          push: false
+          cache-from: type=gha,scope=${{ matrix.scope }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.scope }}

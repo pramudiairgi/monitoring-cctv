@@ -1,13 +1,17 @@
-name: Deploy to Production
+name: Publish Production Images
 
 on:
   push:
-    branches: [main]
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 concurrency:
-  group: production-deploy
+  group: production-images
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -16,6 +20,30 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate manual build ref
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          BUILD_REF: ${{ github.ref }}
+        run: |
+          case "$BUILD_REF" in
+            refs/heads/main|refs/tags/v*) ;;
+            *)
+              echo "::error::Manual builds must run from main or a v* tag (got $BUILD_REF)"
+              exit 1
+              ;;
+          esac
+
+      - name: Verify version tag is contained in main
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::Release tag $GITHUB_REF must point to a commit on main"
+            exit 1
+          fi
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -61,6 +89,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}${{ matrix.suffix }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ github.sha }}
+            type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
       - name: Build and push ${{ matrix.target }} image
         uses: docker/build-push-action@v6
         with:
@@ -69,30 +111,7 @@ jobs:
           build-args: |
             COMPOSER_DEV=0
           push: true
-          tags: |
-            ghcr.io/${{ github.repository }}${{ matrix.suffix }}:${{ github.sha }}
-            ghcr.io/${{ github.repository }}${{ matrix.suffix }}:latest
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
-
-  deploy:
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    environment: production
-
-    steps:
-      - name: Deploy to production server
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          port: ${{ secrets.DEPLOY_PORT || '22' }}
-          script: |
-            cd ${{ secrets.DEPLOY_APP_DIR || '/var/www/monitoring-cctv' }}
-            git fetch origin
-            git reset --hard ${{ github.sha }}
-            IMAGE_TAG=${{ github.sha }} bash deploy/deploy.sh

@@ -54,7 +54,8 @@ ARG COMPOSER_DEV
 
 COPY . .
 
-RUN mkdir -p \
+RUN --mount=type=cache,target=/tmp/composer/cache \
+    mkdir -p \
         bootstrap/cache \
         storage/app/public \
         storage/framework/cache/data \
@@ -84,7 +85,7 @@ COPY --from=php-deps /var/www/html/vendor ./vendor
 RUN npm run build
 
 # ---------------------------------------------------------------------------
-# Development image (used by compose.yaml)
+# Development image (used by compose.dev.yaml)
 # ---------------------------------------------------------------------------
 FROM php-deps AS development
 
@@ -102,11 +103,13 @@ RUN mkdir -p \
 EXPOSE 9000 8000
 
 # ---------------------------------------------------------------------------
-# Production image (used by compose.prod.yaml)
+# Production image (used by compose.yaml)
 # ---------------------------------------------------------------------------
 FROM php-deps AS production
 
-COPY docker/php/php-prod.ini /usr/local/etc/php/conf.d/99-app-prod.ini
+# Must sort after 99-app.ini: PHP loads conf.d files alphabetically, and a
+# later 99-app.ini would otherwise re-enable opcache.validate_timestamps.
+COPY docker/php/php-prod.ini /usr/local/etc/php/conf.d/99-zz-app-prod.ini
 COPY --from=assets /app/public/build /var/www/html/public/build
 
 RUN mkdir -p \
@@ -122,17 +125,21 @@ EXPOSE 9000
 
 # ---------------------------------------------------------------------------
 # Nginx image: static public files baked from the same build
-# Config template is mounted at runtime (HTTP now, HTTPS later).
+# HTTPS config template is mounted at runtime by compose.yaml.
 # ---------------------------------------------------------------------------
 FROM nginx:1.27-alpine AS nginx
 
+COPY docker/nginx/snippets/ /etc/nginx/snippets/
+COPY docker/nginx/entrypoint.d/ /docker-entrypoint.d/
+RUN apk add --no-cache curl \
+    && chmod +x /docker-entrypoint.d/*.sh
 COPY --from=php-deps /var/www/html/public /var/www/html/public
 COPY --from=assets /app/public/build /var/www/html/public/build
 
 WORKDIR /var/www/html
 
 # ---------------------------------------------------------------------------
-# Vite dev server image (used by compose.yaml)
+# Vite dev server image (used by compose.dev.yaml)
 # ---------------------------------------------------------------------------
 FROM node:22-alpine AS vite
 
