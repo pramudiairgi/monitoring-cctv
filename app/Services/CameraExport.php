@@ -9,6 +9,10 @@ use Illuminate\Support\Facades\File;
 
 class CameraExport
 {
+    public function __construct(
+        private readonly ?StreamUrlResolver $resolver = null,
+    ) {}
+
     /**
      * Resolve the export path, falling back when the cached config predates the key.
      */
@@ -19,27 +23,35 @@ class CameraExport
 
     public function handle(): void
     {
-        $proxyPrefix = config('services.hls.proxy_prefix');
-        $proxyDomains = config('services.hls.proxy_domains', []);
+        $resolver = $this->resolver ?? app(StreamUrlResolver::class);
 
-        $cameras = Camera::with('category')
+        $cameras = Camera::with(['category', 'streamProvider'])
+            ->visibleToPublic()
             ->orderBy('order')
             ->get()
-            ->map(fn (Camera $camera) => [
-                'id' => $camera->id,
-                'name' => $camera->name,
-                'stream_url' => $this->proxyUrl($camera->stream_url, $proxyPrefix, $proxyDomains),
-                'adaptive_url' => $camera->adaptive_url
-                    ? $this->proxyUrl($camera->adaptive_url, $proxyPrefix, $proxyDomains)
-                    : null,
-                'target_url' => $this->proxyUrl(
-                    $this->resolveTargetUrl($camera),
-                    $proxyPrefix,
-                    $proxyDomains
-                ),
-                'category' => $camera->category->slug ?? '',
-                'status' => $camera->status,
-            ]);
+            ->map(function (Camera $camera) use ($resolver): ?array {
+                $streamUrl = $resolver->resolveForCamera($camera);
+                if ($streamUrl === null) {
+                    return null;
+                }
+
+                $proxiedStreamUrl = $resolver->applyProxy($streamUrl);
+
+                return [
+                    'id' => $camera->id,
+                    'name' => $camera->name,
+                    'provider' => $camera->provider,
+                    'stream_id' => $camera->stream_id,
+                    'stream_url' => $proxiedStreamUrl,
+                    'target_url' => $proxiedStreamUrl,
+                    'category' => $camera->category->slug ?? '',
+                    'is_live' => $camera->is_live,
+                    'is_enabled' => $camera->is_enabled,
+                    'status' => 'online',
+                ];
+            })
+            ->filter()
+            ->values();
 
         $categories = Category::all()
             ->map(fn (Category $category) => [
@@ -57,31 +69,5 @@ class CameraExport
         File::put($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         Cache::forget('cameras_json');
         Cache::forget('cameras_page');
-    }
-
-    private function proxyUrl(string $url, ?string $prefix, array $domains): string
-    {
-        if (! $prefix || ! $domains) {
-            return $url;
-        }
-        foreach ($domains as $domain) {
-            $url = str_replace($domain, $prefix, $url);
-        }
-
-        return $url;
-    }
-
-    private function resolveTargetUrl(Camera $camera): string
-    {
-        $validTargets = array_filter([
-            $camera->stream_url,
-            $camera->adaptive_url,
-        ]);
-
-        if ($camera->target_url && in_array($camera->target_url, $validTargets, true)) {
-            return $camera->target_url;
-        }
-
-        return $camera->stream_url;
     }
 }

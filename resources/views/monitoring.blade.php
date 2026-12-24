@@ -33,14 +33,6 @@
           <path d="m21 21-4.34-4.34"/>
         </svg>
         <input id="search" type="text" class="filter-input" placeholder="Search camera..." aria-label="Search cameras">
-        <button id="refresh-btn" class="navbar-icon-btn" aria-label="Refresh camera data">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 2v6h-6"/>
-            <path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>
-            <path d="M3 22v-6h6"/>
-            <path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
-          </svg>
-        </button>
         <button id="select-btn" class="navbar-icon-btn" aria-label="Select visible cameras">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
@@ -57,13 +49,6 @@
           </svg>
         </button>
       </div>
-      <div class="filter-divider"></div>
-      <select id="status-filter" class="filter-select" aria-label="Filter by status">
-        <option value="">All Status</option>
-        <option value="online" selected>Online</option>
-        <option value="offline">Offline</option>
-      </select>
-      <div class="filter-divider"></div>
       <div class="cat-drop" data-cat-dropdown>
         <button type="button" class="cat-drop-btn" data-cat-button aria-haspopup="true" aria-expanded="false">
           <span data-cat-label>Semua</span>
@@ -76,36 +61,35 @@
           @endforeach
         </div>
       </div>
-      <span id="live-counter" class="live-counter" aria-live="polite"></span>
-
     </div>
   </nav>
 
   <div id="dock-wrapper">
-  <nav id="dock" aria-label="Navigasi bawah">
-    <button id="dock-camera-btn" type="button" class="dock-btn" aria-label="Daftar kamera">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="4" width="20" height="16" rx="2" />
-        <path d="M10 9l5 3-5 3V9z" />
-      </svg>
-      <span>Kamera</span>
-    </button>
-    <button id="dock-info-btn" type="button" class="dock-btn" aria-label="Keyboard shortcuts">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
-      </svg>
-      <span>Info</span>
-    </button>
-    <div class="dock-hill" aria-hidden="true">
-      <svg viewBox="0 0 112 28" preserveAspectRatio="none" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-        <path d="M0,28 C13,28 20,28 26,19 C33,9 41,0 56,0 C71,0 79,9 86,19 C92,28 99,28 112,28" />
+    <div class="dock-bg" aria-hidden="true">
+      <div class="dock-hill"></div>
+      <svg class="dock-rim" width="100%" height="100%" aria-hidden="true">
+        <path id="dockRimPath" d="" fill="none" stroke-width="1" />
       </svg>
     </div>
-    <button id="dock-menu-btn" type="button" class="dock-fab" aria-label="Buka menu" aria-expanded="false" aria-controls="filter-sheet">
-      <svg class="icon-menu" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>
-      <svg class="icon-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-    </button>
-  </nav>
+    <nav id="dock" aria-label="Navigasi bawah">
+      <button id="dock-camera-btn" type="button" class="dock-btn" aria-label="Daftar kamera">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="M10 9l5 3-5 3V9z" />
+        </svg>
+        <span>Kamera</span>
+      </button>
+      <button id="dock-info-btn" type="button" class="dock-btn" aria-label="Keyboard shortcuts">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
+        </svg>
+        <span>Info</span>
+      </button>
+      <button id="dock-menu-btn" type="button" class="dock-fab" aria-label="Buka menu" aria-expanded="false" aria-controls="filter-sheet">
+        <svg class="icon-menu" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>
+        <svg class="icon-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </nav>
   </div>
 
   <div id="camera-grid" class="camera-grid" role="region" aria-label="Camera grid">
@@ -147,70 +131,65 @@
   </div>
 
   <div id="filter-sheet-overlay" class="filter-sheet-overlay" aria-hidden="true"></div>
-  <aside id="filter-sheet" class="filter-sheet" role="dialog" aria-label="Camera filters">
-    <div class="filter-sheet-handle"></div>
-    <div class="filter-sheet-header">
-      <h2>Filters</h2>
-      <span id="camera-count" class="camera-count" aria-live="polite"></span>
-      <button id="filter-sheet-close" class="filter-sheet-close" aria-label="Close filters">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-      </button>
-    </div>
-    <div class="filter-sheet-body">
-      <input id="search-popup" type="text" class="filter-input sheet-search mobile-only" placeholder="Search camera..." aria-label="Search cameras" autocomplete="off">
-      <div class="mobile-only">
-        <h4 class="pop-h">Status Kamera</h4>
-        <div class="chip-rowm" data-chip-group="status" role="group" aria-label="Filter status">
-          <button type="button" class="chip-m chip-off" data-value="">Semua</button>
-          <button type="button" class="chip-m chip-on" data-value="online"><span class="dot dot-green"></span>Online</button>
-          <button type="button" class="chip-m chip-off" data-value="offline"><span class="dot dot-red"></span>Offline</button>
-        </div>
-      </div>
-      <div class="mobile-only">
-        <h4 class="pop-h">Kategori</h4>
-        <div class="chip-rowm" data-chip-group="category" role="group" aria-label="Filter kategori">
-          <button type="button" class="chip-m chip-on" data-value="">Semua</button>
-          @foreach($categories as $cat)
-            <button type="button" class="chip-m chip-off" data-value="{{ $cat['value'] }}">{{ $cat['label'] }}</button>
-          @endforeach
-        </div>
-      </div>
-      <div class="cat-drop" data-cat-dropdown>
-        <button type="button" class="cat-drop-btn" data-cat-button aria-haspopup="true" aria-expanded="false">
-          <span data-cat-label>Semua</span>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  <aside id="filter-sheet" class="filter-sheet" role="dialog" aria-label="Camera filters" aria-hidden="true">
+    <div id="filter-sheet-clip" class="filter-sheet-clip">
+      <div class="filter-sheet-handle"></div>
+      <div class="filter-sheet-header">
+        <h2>Filters</h2>
+        <span id="camera-count" class="camera-count" aria-live="polite"></span>
+        <button id="filter-sheet-close" class="filter-sheet-close" aria-label="Close filters">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
-        <div class="cat-drop-panel" role="group" aria-label="Pilih kategori">
-          <button type="button" class="cat-reset" data-cat-reset>Tampilkan semua</button>
-          @foreach($categories as $cat)
-            <label class="cat-check"><input type="checkbox" value="{{ $cat['value'] }}" data-slug="{{ $cat['value'] }}"><span>{{ $cat['label'] }}</span></label>
-          @endforeach
-        </div>
       </div>
-      <select id="status-filter-sheet" class="filter-sheet-select" aria-label="Filter by status">
-        <option value="">All Status</option>
-        <option value="online" selected>Online</option>
-        <option value="offline">Offline</option>
-      </select>
-       <div class="filter-sheet-buttons">
-        <button id="refresh-btn-sheet" class="filter-sheet-btn" aria-label="Refresh camera data">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
-          </svg>
-          Refresh
-        </button>
-        <button id="select-btn-sheet" class="filter-sheet-btn" aria-label="Select visible cameras">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-          </svg>
-          Select Cameras
-        </button>
+      <div class="filter-sheet-body">
+        <input id="search-popup" type="text" class="filter-input sheet-search mobile-only" placeholder="Search camera..." aria-label="Search cameras" autocomplete="off">
+        <div class="mobile-only">
+          <h4 class="pop-h">Kategori</h4>
+          <div class="chip-rowm" data-chip-group="category" role="group" aria-label="Filter kategori">
+            <button type="button" class="chip-m chip-on" data-value="">Semua</button>
+            @foreach($categories as $cat)
+              <button type="button" class="chip-m chip-off" data-value="{{ $cat['value'] }}">{{ $cat['label'] }}</button>
+            @endforeach
+          </div>
+        </div>
+        <div class="cat-drop" data-cat-dropdown>
+          <button type="button" class="cat-drop-btn" data-cat-button aria-haspopup="true" aria-expanded="false">
+            <span data-cat-label>Semua</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="cat-drop-panel" role="group" aria-label="Pilih kategori">
+            <button type="button" class="cat-reset" data-cat-reset>Tampilkan semua</button>
+            @foreach($categories as $cat)
+              <label class="cat-check"><input type="checkbox" value="{{ $cat['value'] }}" data-slug="{{ $cat['value'] }}"><span>{{ $cat['label'] }}</span></label>
+            @endforeach
+          </div>
+        </div>
+        <div class="filter-sheet-buttons">
+          <button id="refresh-btn-sheet" class="filter-sheet-btn" aria-label="Refresh camera data">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
+            </svg>
+            Refresh
+          </button>
+          <button id="select-btn-sheet" class="filter-sheet-btn" aria-label="Select visible cameras">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+            Select Cameras
+          </button>
+        </div>
       </div>
     </div>
+    <svg class="sheet-rim" width="100%" height="100%" aria-hidden="true">
+      <path id="valleyRimPath" d="" fill="none" stroke-width="1" />
+    </svg>
   </aside>
 
   <svg width="0" height="0" style="position: absolute" aria-hidden="true">
     <defs>
+      <clipPath id="dockClip">
+        <path id="dockClipPath" d="" />
+      </clipPath>
       <clipPath id="valleyClip">
         <path id="valleyPath" d="" />
       </clipPath>
@@ -223,43 +202,53 @@
     </defs>
   </svg>
 
-  <div id="shortcuts-wrap" class="pop-wrap">
+  <div class="pop-wrap">
   <section id="shortcuts-popup" class="pop-card" aria-label="Keyboard shortcuts">
-    <div class="pop-head">
-      <h3 class="pop-title">Shortcuts</h3>
-      <button id="shortcuts-close" type="button" class="pop-x" aria-label="Tutup shortcuts">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-      </button>
+    <div id="shortcuts-clip" class="pop-card-clip">
+      <div class="pop-head">
+        <h3 class="pop-title">Shortcuts</h3>
+        <button id="shortcuts-close" type="button" class="pop-x" aria-label="Tutup shortcuts">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <ul class="sc-list">
+        <li class="sc-row">
+          <span>Fullscreen grid</span>
+          <kbd class="kbd">F</kbd>
+        </li>
+        <li class="sc-row">
+          <span>Pindah kamera</span>
+          <span class="sc-keys">
+            <kbd class="kbd">←</kbd>
+            <kbd class="kbd">→</kbd>
+          </span>
+        </li>
+        <li class="sc-row">
+          <span>Tutup panel</span>
+          <kbd class="kbd">Esc</kbd>
+        </li>
+      </ul>
     </div>
-    <ul class="sc-list">
-      <li class="sc-row">
-        <span>Fullscreen grid</span>
-        <kbd class="kbd">F</kbd>
-      </li>
-      <li class="sc-row">
-        <span>Pindah kamera</span>
-        <span class="sc-keys">
-          <kbd class="kbd">←</kbd>
-          <kbd class="kbd">→</kbd>
-        </span>
-      </li>
-      <li class="sc-row">
-        <span>Tutup panel</span>
-        <kbd class="kbd">Esc</kbd>
-      </li>
-    </ul>
+    <svg class="pop-rim" width="100%" height="100%" aria-hidden="true">
+      <path id="shortcutsRimPath" d="" fill="none" stroke-width="1" />
+    </svg>
   </section>
   </div>
 
-  <div id="camera-wrap" class="pop-wrap">
+  <div class="pop-wrap">
   <section id="camera-popup" class="pop-card" aria-label="Daftar kamera">
-    <div class="pop-head">
-      <h3 class="pop-title">Daftar Kamera</h3>
-      <button id="camera-popup-close" type="button" class="pop-x" aria-label="Tutup daftar kamera">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-      </button>
+    <div id="camera-clip" class="pop-card-clip">
+      <div class="pop-head">
+        <h3 class="pop-title">Daftar Kamera</h3>
+        <button id="camera-popup-close" type="button" class="pop-x" aria-label="Tutup daftar kamera">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <ul id="panel-camera-list" class="panel-camera-list" aria-label="Select cameras"></ul>
     </div>
-    <ul id="panel-camera-list" class="panel-camera-list" aria-label="Select cameras"></ul>
+    <svg class="pop-rim" width="100%" height="100%" aria-hidden="true">
+      <path id="cameraRimPath" d="" fill="none" stroke-width="1" />
+    </svg>
   </section>
   </div>
 

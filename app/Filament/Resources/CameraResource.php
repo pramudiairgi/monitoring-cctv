@@ -6,8 +6,9 @@ use App\Filament\Resources\CameraResource\Pages\CreateCamera;
 use App\Filament\Resources\CameraResource\Pages\EditCamera;
 use App\Filament\Resources\CameraResource\Pages\ListCameras;
 use App\Models\Camera;
+use App\Models\StreamProvider;
 use App\Models\User;
-use App\Rules\PublicHttpUrl;
+use App\Services\StreamUrlResolver;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -15,12 +16,18 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Rules\Unique;
 
 class CameraResource extends Resource
 {
@@ -80,15 +87,86 @@ class CameraResource extends Resource
                     ->required()
                     ->maxLength(255),
 
-                TextInput::make('stream_url')
+                Select::make('provider_id')
+                    ->label('Provider')
+                    ->options(function ($record): array {
+                        return StreamProvider::query()
+                            ->where(function ($query) use ($record): void {
+                                $query->where('is_active', true);
+
+                                if ($record instanceof Camera && $record->provider_id) {
+                                    $query->orWhere('id', $record->provider_id);
+                                }
+                            })
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all();
+                    })
                     ->required()
-                    ->url()
-                    ->rule(new PublicHttpUrl)
-                    ->maxLength(255),
+                    ->searchable()
+                    ->live()
+                    ->exists(
+                        table: StreamProvider::class,
+                        column: 'id',
+                        modifyRuleUsing: function (Exists $rule, Get $get, ?Camera $record): Exists {
+                            // Existing cameras on a deactivated provider may still be
+                            // edited, but the inactive provider cannot be newly assigned.
+                            if ($record instanceof Camera && (int) $get('provider_id') === (int) $record->provider_id) {
+                                return $rule;
+                            }
+
+                            return $rule->where('is_active', true);
+                        },
+                    )
+                    ->helperText(function (Get $get, ?Camera $record): ?string {
+                        $provider = $get('provider_id')
+                            ? StreamProvider::find($get('provider_id'))
+                            : null;
+
+                        if ($provider instanceof StreamProvider && ! $provider->is_active) {
+                            if ($record instanceof Camera && (int) $get('provider_id') === (int) $record->provider_id) {
+                                return 'Provider ini nonaktif; kamera tetap offline sampai provider diaktifkan kembali.';
+                            }
+
+                            return 'Provider ini nonaktif dan tidak me-resolve stream. Pilih provider aktif untuk menyimpan kamera.';
+                        }
+
+                        return null;
+                    }),
+
+                TextInput::make('stream_id')
+                    ->label('Stream ID')
+                    ->required()
+                    ->maxLength(255)
+                    ->regex(StreamUrlResolver::STREAM_ID_PATTERN)
+                    ->live(onBlur: true)
+                    ->unique(
+                        table: Camera::class,
+                        column: 'stream_id',
+                        ignoreRecord: true,
+                        modifyRuleUsing: fn (Unique $rule, Get $get): Unique => $rule->where('provider_id', $get('provider_id')),
+                    )
+                    ->helperText(function (Get $get): ?string {
+                        $provider = $get('provider_id')
+                            ? StreamProvider::find($get('provider_id'))
+                            : null;
+
+                        $resolved = app(StreamUrlResolver::class)->resolveForProvider(
+                            $provider instanceof StreamProvider ? $provider : null,
+                            $get('stream_id'),
+                        );
+
+                        return $resolved ? "Resolved URL: {$resolved}" : 'Store only the stream ID; endpoint URLs are resolved from provider templates.';
+                    }),
 
                 Select::make('category_id')
                     ->relationship('category', 'name')
                     ->required(),
+
+                Toggle::make('is_enabled')
+                    ->label('Enabled')
+                    ->default(true)
+                    ->helperText('Only streams that are both live and enabled appear on the public dashboard.'),
 
                 TextInput::make('order')
                     ->numeric()
@@ -99,26 +177,34 @@ class CameraResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->poll('30s')
+            ->poll('20s')
             ->columns([
                 TextColumn::make('name')
-                    ->searchable(),
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('streamProvider.name')
+                    ->label('Provider')
+                    ->badge(),
+
+                TextColumn::make('stream_id')
+                    ->label('Stream ID')
+                    ->searchable()
+                    ->copyable()
+                    ->toggleable(),
 
                 TextColumn::make('category.name'),
 
-                TextColumn::make('status')
-                    ->badge(fn (string $state): string => match ($state) {
-                        'online' => 'success',
-                        'offline' => 'danger',
-                    })
-                    ->icon(fn (string $state): string => match ($state) {
-                        'online' => 'heroicon-m-check-circle',
-                        'offline' => 'heroicon-m-x-circle',
-                    })
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'online' => 'Online',
-                        'offline' => 'Offline',
-                    })
+                TextColumn::make('is_live')
+                    ->label('Live Status')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'danger')
+                    ->icon(fn (bool $state): string => $state ? 'heroicon-m-check-circle' : 'heroicon-m-x-circle')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Live' : 'Offline')
+                    ->sortable(),
+
+                ToggleColumn::make('is_enabled')
+                    ->label('Enabled')
                     ->sortable(),
 
                 TextColumn::make('order')
@@ -138,6 +224,13 @@ class CameraResource extends Resource
                 SelectFilter::make('category_id')
                     ->label('Category')
                     ->relationship('category', 'name'),
+                SelectFilter::make('provider_id')
+                    ->label('Provider')
+                    ->options(fn (): array => StreamProvider::query()->orderBy('name')->pluck('name', 'id')->all()),
+                TernaryFilter::make('is_live')
+                    ->label('Live Status'),
+                TernaryFilter::make('is_enabled')
+                    ->label('Enabled'),
             ])
             ->recordActions([
                 EditAction::make(),

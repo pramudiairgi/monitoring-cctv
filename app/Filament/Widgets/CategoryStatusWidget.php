@@ -17,7 +17,7 @@ class CategoryStatusWidget extends StatsOverviewWidget
     public function getStats(): array
     {
         return Category::query()
-            ->withCount(['cameras', 'cameras as online_count' => fn ($q) => $q->where('status', 'online')])
+            ->withCount(['cameras', 'cameras as online_count' => fn ($q) => $q->where('is_live', true)])
             ->orderBy('name')
             ->get()
             ->map(fn (Category $category) => Stat::make($category->name, $category->online_count)

@@ -16,8 +16,30 @@ class CameraJsonTest extends TestCase
         $path = config('services.cameras.export_path');
         File::put($path, json_encode([
             'cameras' => [
-                ['id' => 1, 'name' => 'Camera 1', 'stream_url' => 'https://example.com/stream.m3u8', 'adaptive_url' => null, 'target_url' => 'https://example.com/stream.m3u8', 'category' => 'traffic', 'status' => 'online'],
-                ['id' => 2, 'name' => 'Camera 2', 'stream_url' => 'https://example.com/stream2.m3u8', 'adaptive_url' => null, 'target_url' => 'https://example.com/stream2.m3u8', 'category' => 'parking', 'status' => 'offline'],
+                [
+                    'id' => 1,
+                    'name' => 'Camera 1',
+                    'provider' => 'pcctabessmg',
+                    'stream_id' => '305273463144370038881079',
+                    'stream_url' => 'https://media.pcctabessmg.xyz:5443/LiveApp/streams/305273463144370038881079.m3u8',
+                    'target_url' => 'https://media.pcctabessmg.xyz:5443/LiveApp/streams/305273463144370038881079.m3u8',
+                    'category' => 'traffic',
+                    'is_live' => true,
+                    'is_enabled' => true,
+                    'status' => 'online',
+                ],
+                [
+                    'id' => 2,
+                    'name' => 'Camera 2',
+                    'provider' => 'pantausemar',
+                    'stream_id' => '41bedb9a-b93f-4f7d-b1a4-b6d0bc166c7d',
+                    'stream_url' => 'https://livepantau.semarangkota.go.id/41bedb9a-b93f-4f7d-b1a4-b6d0bc166c7d/video1_stream.m3u8',
+                    'target_url' => 'https://livepantau.semarangkota.go.id/41bedb9a-b93f-4f7d-b1a4-b6d0bc166c7d/video1_stream.m3u8',
+                    'category' => 'parking',
+                    'is_live' => true,
+                    'is_enabled' => true,
+                    'status' => 'online',
+                ],
             ],
             'categories' => [
                 ['value' => 'traffic', 'label' => 'Traffic'],
@@ -42,7 +64,7 @@ class CameraJsonTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonStructure([
             'cameras' => [
-                '*' => ['id', 'name', 'stream_url', 'target_url', 'category', 'status'],
+                '*' => ['id', 'name', 'provider', 'stream_id', 'stream_url', 'target_url', 'category', 'is_live', 'is_enabled', 'status'],
             ],
             'categories',
         ]);
@@ -82,7 +104,8 @@ class CameraJsonTest extends TestCase
     {
         $response = $this->get('/cameras.json');
 
-        $response->assertJsonPath('cameras.0.status', 'online');
-        $response->assertJsonPath('cameras.1.status', 'offline');
+        $response->assertJsonPath('cameras.0.is_live', true);
+        $response->assertJsonPath('cameras.0.is_enabled', true);
+        $response->assertJsonPath('cameras.1.status', 'online');
     }
 }

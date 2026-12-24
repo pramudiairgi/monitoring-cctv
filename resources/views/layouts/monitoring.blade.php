@@ -8,10 +8,10 @@
   <title>PATROLI — Monitoring CCTV</title>
 <link rel="icon" type="image/svg+xml" href="/svg/logo.svg">
     <link rel="apple-touch-icon" href="/svg/logo.svg">
-  <link rel="preconnect" href="https://livepantau.semarangkota.go.id">
-  <link rel="preconnect" href="https://media.pcctabessmg.xyz:5443">
-  <link rel="dns-prefetch" href="https://livepantau.semarangkota.go.id">
-  <link rel="dns-prefetch" href="https://media.pcctabessmg.xyz:5443">
+  @foreach (app(\App\Services\StreamUrlResolver::class)->providerOrigins() as $origin)
+    <link rel="preconnect" href="{{ $origin }}">
+    <link rel="dns-prefetch" href="{{ $origin }}">
+  @endforeach
   @vite(['resources/css/monitoring.css', 'resources/js/monitoring.js'])
 </head>
 <body>

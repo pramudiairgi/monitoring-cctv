@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use App\Models\Camera;
 use App\Models\Category;
+use App\Models\StreamProvider;
 use App\Observers\CameraObserver;
 use App\Observers\CategoryObserver;
+use App\Observers\StreamProviderObserver;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -20,6 +22,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Camera::observe(CameraObserver::class);
         Category::observe(CategoryObserver::class);
+        StreamProvider::observe(StreamProviderObserver::class);
 
         // Force HTTPS URLs whenever APP_URL itself is https. Proxied
         // platforms (Railway edge, CDN, load balancers) terminate TLS

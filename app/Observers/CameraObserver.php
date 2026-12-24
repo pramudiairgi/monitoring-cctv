@@ -7,16 +7,12 @@ use App\Services\CameraExport;
 
 class CameraObserver
 {
-    public function saving(Camera $camera): void
-    {
-        if ($camera->exists && $camera->isDirty(['stream_url', 'adaptive_url'])) {
-            $camera->target_url = null;
-        }
-    }
-
     public function saved(Camera $camera): void
     {
-        if ($camera->isDirty(['stream_url', 'adaptive_url', 'target_url', 'status', 'order', 'name', 'category_id'])) {
+        if (
+            $camera->wasRecentlyCreated
+            || $camera->isDirty(['provider_id', 'stream_id', 'is_live', 'is_enabled', 'order', 'name', 'category_id'])
+        ) {
             app(CameraExport::class)->handle();
         }
     }

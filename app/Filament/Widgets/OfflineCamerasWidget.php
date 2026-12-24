@@ -18,7 +18,7 @@ class OfflineCamerasWidget extends TableWidget
         return $table
             ->query(
                 Camera::query()
-                    ->where('status', 'offline')
+                    ->where('is_live', false)
                     ->orderBy('category_id')
                     ->orderBy('name')
             )
@@ -30,13 +30,11 @@ class OfflineCamerasWidget extends TableWidget
                 TextColumn::make('category.name')
                     ->label('Category')
                     ->sortable(),
-                TextColumn::make('status')
+                TextColumn::make('is_live')
+                    ->label('Live Status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'online' => 'success',
-                        'offline' => 'danger',
-                        default => 'gray',
-                    })
+                    ->color(fn (bool $state): string => $state ? 'success' : 'danger')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Live' : 'Offline')
                     ->sortable(),
                 TextColumn::make('updated_at')
                     ->label('Last Updated')

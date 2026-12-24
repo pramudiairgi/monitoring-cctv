@@ -40,17 +40,45 @@ return [
     | HLS Proxy
     |--------------------------------------------------------------------------
     |
-    | When using nginx reverse proxy to bypass browser 6-connection limit,
-    | set HLS_PROXY_PREFIX=/hls and HLS_PROXY_DOMAINS in .env.
+    | Optional opt-in: route one HLS origin through the app's Nginx proxy.
+    | Set both values together; the prefix must start with "/" and the upstream
+    | must be an origin (scheme + host, optionally port) without a trailing path.
     |
     | Example:
     |   HLS_PROXY_PREFIX=/hls
-    |   HLS_PROXY_DOMAINS="https://livepantau.semarangkota.go.id"
+    |   HLS_PROXY_UPSTREAM=https://livepantau.semarangkota.go.id
     |
     */
     'hls' => [
         'proxy_prefix' => env('HLS_PROXY_PREFIX'),
-        'proxy_domains' => explode(',', env('HLS_PROXY_DOMAINS', '')),
+        'proxy_upstream' => env('HLS_PROXY_UPSTREAM'),
+    ],
+
+    'streams' => [
+        'check_interval_seconds' => max(1, (int) env('STREAM_CHECK_INTERVAL_SECONDS', 20)),
+        // Legacy/seed-only definitions for the initial stream_providers migration.
+        // Runtime resolution reads the stream_providers table; manage providers in /admin.
+        'providers' => [
+            'pcctabessmg' => [
+                'label' => 'PCC Tabes Semarang',
+                'url_template' => env(
+                    'PCCTABESSMG_URL_TEMPLATE',
+                    'https://media.pcctabessmg.xyz:5443/LiveApp/streams/{stream_id}.m3u8'
+                ),
+            ],
+            'pantausemar' => [
+                'label' => 'Pantau Semar',
+                'url_template' => env(
+                    'PANTAUSEMAR_URL_TEMPLATE',
+                    'https://livepantau.semarangkota.go.id/{stream_id}/video1_stream.m3u8'
+                ),
+            ],
+            'mediamtx' => [
+                'label' => 'MediaMTX Local',
+                'url_template' => env('MEDIAMTX_URL_TEMPLATE', 'http://10.0.2.2:8888/{stream_id}/index.m3u8?cookieCheck=1'
+                ),
+            ],
+        ],
     ],
 
     'cameras' => [
