@@ -86,19 +86,16 @@ jobs:
       - name: Validate development Compose config
         run: |
           cp .env.example .env
+          docker compose -f compose.dev.yaml config -q
+
+      - name: Validate production Compose config
+        run: |
+          cp .env.production.example .env
           docker compose -f compose.yaml config -q
 
-      - name: Validate production Compose configs
+      - name: Validate container entrypoints
         run: |
-          cp deploy/.env.production.example .env
-          docker compose -f compose.prod.yaml config -q
-          docker compose -f compose.prod.yaml -f compose.prod.https.yaml config -q
-
-      - name: Validate deployment scripts
-        run: |
-          for script in deploy/deploy.sh deploy/backup.sh deploy/certbot-reload-nginx.sh.example; do
-            bash -n "$script"
-          done
+          sh -n docker/php/entrypoint.sh
           sh -n docker/nginx/entrypoint.d/25-hls-proxy.sh
 
   docker-build:

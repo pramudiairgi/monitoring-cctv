@@ -1,0 +1,189 @@
+name: monitoring-cctv-dev
+
+# Development stack (HTTP): docker compose -f compose.dev.yaml up -d
+# Production uses compose.yaml (HTTPS-only) with published GHCR images.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app-build: &app-build
+  context: .
+  target: development
+  args:
+    COMPOSER_DEV: "1"
+
+x-app-env: &app-env
+  APP_ENV: local
+  APP_URL: ${APP_URL:-http://localhost:8000}
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_DATABASE: ${DB_DATABASE:-cctv_monitoring}
+  DB_USERNAME: ${DB_USERNAME:-postgres}
+  DB_PASSWORD: ${DB_PASSWORD:-postgres}
+  CACHE_STORE: database
+  SESSION_DRIVER: database
+  QUEUE_CONNECTION: database
+  MAIL_MAILER: smtp
+  MAIL_HOST: mailpit
+  MAIL_PORT: "1025"
+  PHP_CLI_SERVER_WORKERS: "4"
+
+x-app-volumes: &app-volumes
+  - ./app:/var/www/html/app
+  - ./bootstrap:/var/www/html/bootstrap
+  - ./config:/var/www/html/config
+  - ./database:/var/www/html/database
+  - ./public:/var/www/html/public
+  - ./resources:/var/www/html/resources
+  - ./routes:/var/www/html/routes
+  - ./storage:/var/www/html/storage
+  - ./tests:/var/www/html/tests
+  - ./artisan:/var/www/html/artisan
+  - ./.env:/var/www/html/.env
+  - ./composer.json:/var/www/html/composer.json:ro
+  - ./composer.lock:/var/www/html/composer.lock:ro
+  - ./phpunit.xml:/var/www/html/phpunit.xml:ro
+
+x-app-extra-hosts: &app-extra-hosts
+  - "host.docker.internal:host-gateway"
+
+services:
+  # Applies pending migrations before app/queue/scheduler start.
+  init:
+    build: *app-build
+    logging: *default-logging
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    env_file: .env
+    environment: *app-env
+    volumes: *app-volumes
+    extra_hosts: *app-extra-hosts
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["php", "artisan", "migrate", "--force"]
+    restart: "no"
+
+  app:
+    build: *app-build
+    logging: *default-logging
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    env_file: .env
+    environment: *app-env
+    volumes: *app-volumes
+    extra_hosts: *app-extra-hosts
+    ports:
+      - "8000:8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      vite:
+        condition: service_healthy
+    command: php artisan serve --host=0.0.0.0 --port=8000 --no-reload
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/up >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  queue:
+    build: *app-build
+    logging: *default-logging
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    env_file: .env
+    environment: *app-env
+    volumes: *app-volumes
+    extra_hosts: *app-extra-hosts
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+  scheduler:
+    build: *app-build
+    logging: *default-logging
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    env_file: .env
+    environment: *app-env
+    volumes: *app-volumes
+    extra_hosts: *app-extra-hosts
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+    command: php artisan schedule:work
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  vite:
+    build:
+      context: .
+      target: vite
+      args:
+        COMPOSER_DEV: "1"
+    logging: *default-logging
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      VITE_CACHE_DIR: /tmp/vite
+      VITE_ORIGIN: ${VITE_ORIGIN:-http://localhost:5173}
+      VITE_HMR_HOST: ${VITE_HMR_HOST:-localhost}
+    volumes:
+      - ./resources:/app/resources
+      - ./public:/app/public
+      - ./app:/app/app:ro
+      - ./vite.config.js:/app/vite.config.js:ro
+      - ./package.json:/app/package.json:ro
+    ports:
+      - "5173:5173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/@vite/client').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  db:
+    image: postgres:15-alpine
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-cctv_monitoring}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "127.0.0.1:5431:5432"
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 500
+    restart: unless-stopped
+
+volumes:
+  pgdata_dev:

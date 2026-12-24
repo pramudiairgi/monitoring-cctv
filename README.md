@@ -15,7 +15,7 @@ Real-time CCTV monitoring dashboard with HLS stream playback, camera health chec
 - Docker Engine + Docker Compose v2 (recommended for development and production)
 - Or for native development only: PHP 8.4+, PostgreSQL 15+, Node.js 22+, Composer
 
-## Quick Start (Docker — recommended)
+## Quick Start (Docker development — recommended)
 
 ```bash
 # Clone & configure
@@ -24,14 +24,14 @@ cd monitoring-cctv
 cp .env.example .env
 
 # Generate APP_KEY into .env
-docker compose build
-docker compose run --rm --no-deps app php artisan key:generate
+docker compose -f compose.dev.yaml build
+docker compose -f compose.dev.yaml run --rm --no-deps app php artisan key:generate
 
 # Start app, init (migrations), queue, scheduler, vite, postgres, mailpit
-docker compose up -d
+docker compose -f compose.dev.yaml up -d
 
 # Optional: dev sample data (admin@monitoring.com / katasandi)
-docker compose exec app php artisan db:seed --force
+docker compose -f compose.dev.yaml exec app php artisan db:seed --force
 ```
 
 - Monitoring dashboard: http://localhost:8000
@@ -88,9 +88,11 @@ seeded into the database by migration and managed in the admin panel under
 `MEDIAMTX_URL_TEMPLATE` are legacy seed-only values; changing them after the
 migration no longer affects runtime URLs.
 
-Production source of truth is `deploy/.env.production.example`
-(`DB_HOST=db`, `DB_PORT=5432`, `DB_DATABASE=cctv_monitoring`). Docker deployments
-do not use Redis; cache, sessions, and queues use the database.
+Production source of truth is `.env.production.example`
+(`DB_HOST=db`, `DB_PORT=5432`, `DB_DATABASE=cctv_monitoring`). Production runs
+`compose.yaml` in HTTPS-only mode; local Docker development runs `compose.dev.yaml`
+over HTTP. Docker deployments do not use Redis; cache, sessions, and queues use the
+database.
 
 > Never commit real credentials. Use placeholders locally and a secret
 > manager (e.g. HashiCorp Vault, AWS Secrets Manager, Docker secrets, or
@@ -193,48 +195,52 @@ Schedule::command('telemetry:prune --hours=6')->hourly()->withoutOverlapping();
 
 ## Production Deployment
 
-Production runs on Docker Compose (`compose.prod.yaml`) with images built by GitHub
+Production runs on Docker Compose (`compose.yaml`, HTTPS-only) with images built by GitHub
 Actions and pushed to GHCR:
 
 - `ghcr.io/pramudiairgi/monitoring-cctv` — PHP-FPM app, `init` release job, queue, scheduler
-- `ghcr.io/pramudiairgi/monitoring-cctv-nginx` — nginx static assets + reverse proxy
+- `ghcr.io/pramudiairgi/monitoring-cctv-nginx` — nginx static assets + TLS termination
 
 Common services: `init` (cache clear, migrations, cache warmup), `app`, `queue`, `scheduler`,
-`nginx`, `db` (PostgreSQL, internal only). No Redis is required. `deploy/deploy.sh` pulls the
-requested tag, backs up PostgreSQL + storage, starts the stack, and health-checks `/up`
-(including HTTPS and HTTP→HTTPS redirect when `NGINX_TEMPLATE=https.conf.template`).
-HTTPS mode automatically includes `compose.prod.https.yaml`.
+`nginx`, `db` (PostgreSQL, internal only). No Redis is required. Nginx listens on port 443
+for HTTPS and port 80 for HTTP→HTTPS redirects plus ACME certificate challenges. A valid
+certificate for `SERVER_NAME` must exist under `CERTBOT_DIR` before the stack starts; there
+is no HTTP-only production mode. GitHub Actions never connects to the server: the admin
+server updates the checkout, sets `IMAGE_TAG` in `.env`, then runs `docker compose pull` and
+`docker compose up -d`.
 
-Deploys are Git Flow based:
+Releases are Git Flow based:
 
 - `main` is production history; `develop` is integration; work happens on `feat/*`/`fix/*`
   and `release/vX.Y.Z` branches.
 - Pull requests to `main`/`develop` run `.github/workflows/ci.yml` (Pint, PHPUnit, Vite build,
   Compose validation, and non-pushing Docker builds of production + nginx images).
-- `.github/workflows/deploy.yml` runs only on pushed `v*` tags or manual `workflow_dispatch`
-  (with `production` environment approval). Pushing to `main` does **not** deploy.
+- `.github/workflows/deploy.yml` runs on pushed `v*` tags or manual `workflow_dispatch` from
+  `main` or a `v*` tag. It runs Pint/PHPUnit and builds/pushes both images to GHCR; it does
+  not touch the server. Pushing to `main` does **not** build images or deploy.
 
-Required GitHub secrets in the `production` environment: `DEPLOY_HOST`, `DEPLOY_USER`,
-`DEPLOY_SSH_KEY`, optional `DEPLOY_PORT` and `DEPLOY_APP_DIR`. `APP_KEY` and `DB_PASSWORD`
-live only in the server's `.env`.
+No GitHub deploy secrets or `production` environment are required. `APP_KEY`,
+`DB_PASSWORD`, and other runtime secrets live only in the server's `.env`.
+
+On the server (after copying `.env.production.example` to `.env` and filling secrets):
 
 ```bash
-# Manual deploy / code-only rollback on the server (after fetching the release commit)
-bash deploy/deploy.sh <tag-or-commit-sha>
+docker compose pull
+docker compose up -d
+docker compose ps
 ```
 
-First install only (deploys never run seeders):
+First install only (migrations run automatically via `init`; release startups never run
+seeders):
 
 ```bash
-docker compose -f compose.prod.yaml exec app php artisan db:seed --force
+docker compose exec app php artisan db:seed --force
 ```
 
 Then change the default admin password immediately (`admin@monitoring.com` / `katasandi`).
-Production env template: `deploy/.env.production.example`. Backups: automatic pre-deploy
-PostgreSQL + storage backups in `backups/`, plus nightly cron via `deploy/backup-cron.example`
-with retention and an optional offsite hook. HTTPS uses `compose.prod.https.yaml` and
-Certbot — see [DEPLOYMENT.md](DEPLOYMENT.md) for full server setup, Git Flow commands,
-GHCR login, backups/restore, rollback, and HTTPS/Certbot steps.
+Production env template: `.env.production.example`. See [DEPLOYMENT.md](DEPLOYMENT.md) for
+full server setup, certificates/Certbot, Git Flow commands, GHCR login, manual
+backups/restore, upgrades/rollbacks, and troubleshooting.
 
 ## Project Structure
 

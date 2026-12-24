@@ -85,7 +85,7 @@ COPY --from=php-deps /var/www/html/vendor ./vendor
 RUN npm run build
 
 # ---------------------------------------------------------------------------
-# Development image (used by compose.yaml)
+# Development image (used by compose.dev.yaml)
 # ---------------------------------------------------------------------------
 FROM php-deps AS development
 
@@ -103,7 +103,7 @@ RUN mkdir -p \
 EXPOSE 9000 8000
 
 # ---------------------------------------------------------------------------
-# Production image (used by compose.prod.yaml)
+# Production image (used by compose.yaml)
 # ---------------------------------------------------------------------------
 FROM php-deps AS production
 
@@ -125,7 +125,7 @@ EXPOSE 9000
 
 # ---------------------------------------------------------------------------
 # Nginx image: static public files baked from the same build
-# Config template is mounted at runtime (HTTP now, HTTPS later).
+# HTTPS config template is mounted at runtime by compose.yaml.
 # ---------------------------------------------------------------------------
 FROM nginx:1.27-alpine AS nginx
 
@@ -139,7 +139,7 @@ COPY --from=assets /app/public/build /var/www/html/public/build
 WORKDIR /var/www/html
 
 # ---------------------------------------------------------------------------
-# Vite dev server image (used by compose.yaml)
+# Vite dev server image (used by compose.dev.yaml)
 # ---------------------------------------------------------------------------
 FROM node:22-alpine AS vite
 

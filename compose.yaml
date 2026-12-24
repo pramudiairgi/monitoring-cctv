@@ -1,4 +1,7 @@
-name: monitoring-cctv-dev
+name: monitoring-cctv
+
+# Production stack (HTTPS-only): docker compose pull && docker compose up -d
+# Requires a certificate for SERVER_NAME under CERTBOT_DIR/live/<SERVER_NAME>/.
 
 x-logging: &default-logging
   driver: json-file
@@ -6,151 +9,148 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "5"
 
-x-app-build: &app-build
-  context: .
-  target: development
-  args:
-    COMPOSER_DEV: "1"
+x-app-image: &app-image "${APP_IMAGE:-ghcr.io/pramudiairgi/monitoring-cctv}:${IMAGE_TAG:-latest}"
+x-nginx-image: &nginx-image "${NGINX_IMAGE:-ghcr.io/pramudiairgi/monitoring-cctv-nginx}:${IMAGE_TAG:-latest}"
 
 x-app-env: &app-env
-  APP_ENV: local
-  APP_URL: ${APP_URL:-http://localhost:8000}
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_URL: ${APP_URL:-https://live.polisihebat.org}
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: ${LOG_LEVEL:-warning}
   DB_CONNECTION: pgsql
   DB_HOST: db
   DB_PORT: "5432"
-  DB_DATABASE: ${DB_DATABASE:-cctv_monitoring}
-  DB_USERNAME: ${DB_USERNAME:-postgres}
-  DB_PASSWORD: ${DB_PASSWORD:-postgres}
   CACHE_STORE: database
   SESSION_DRIVER: database
+  SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
   QUEUE_CONNECTION: database
-  MAIL_MAILER: smtp
-  MAIL_HOST: mailpit
-  MAIL_PORT: "1025"
-  PHP_CLI_SERVER_WORKERS: "4"
 
 x-app-volumes: &app-volumes
-  - ./app:/var/www/html/app
-  - ./bootstrap:/var/www/html/bootstrap
-  - ./config:/var/www/html/config
-  - ./database:/var/www/html/database
-  - ./public:/var/www/html/public
-  - ./resources:/var/www/html/resources
-  - ./routes:/var/www/html/routes
-  - ./storage:/var/www/html/storage
-  - ./tests:/var/www/html/tests
-  - ./artisan:/var/www/html/artisan
-  - ./.env:/var/www/html/.env
-  - ./composer.json:/var/www/html/composer.json:ro
-  - ./composer.lock:/var/www/html/composer.lock:ro
-  - ./phpunit.xml:/var/www/html/phpunit.xml:ro
+  - storage:/var/www/html/storage
+  - bootstrap_cache:/var/www/html/bootstrap/cache
 
 x-app-extra-hosts: &app-extra-hosts
   - "host.docker.internal:host-gateway"
 
 services:
-  # Applies pending migrations before app/queue/scheduler start.
+  # One-shot release job: migrate + warm caches before app/queue/scheduler start.
+  # Runs as root so the entrypoint can fix ownership of fresh named volumes.
   init:
-    build: *app-build
+    image: *app-image
     logging: *default-logging
-    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    user: "0:0"
     env_file: .env
     environment: *app-env
     volumes: *app-volumes
-    extra_hosts: *app-extra-hosts
     depends_on:
       db:
         condition: service_healthy
-    command: ["php", "artisan", "migrate", "--force"]
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        php artisan config:clear
+        php artisan package:discover --ansi
+        php artisan migrate --force
+        php artisan optimize:clear
+        php artisan optimize
+        chown -R www-data:www-data storage bootstrap/cache
     restart: "no"
 
   app:
-    build: *app-build
+    image: *app-image
     logging: *default-logging
-    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    user: "33:33"
     env_file: .env
     environment: *app-env
     volumes: *app-volumes
     extra_hosts: *app-extra-hosts
-    ports:
-      - "8000:8000"
     depends_on:
       init:
         condition: service_completed_successfully
       db:
         condition: service_healthy
-      vite:
-        condition: service_healthy
-    command: php artisan serve --host=0.0.0.0 --port=8000 --no-reload
+    command: ["php-fpm"]
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/up >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 20s
+      start_period: 10s
     restart: unless-stopped
     stop_grace_period: 30s
 
   queue:
-    build: *app-build
+    image: *app-image
     logging: *default-logging
-    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    user: "33:33"
     env_file: .env
     environment: *app-env
     volumes: *app-volumes
     extra_hosts: *app-extra-hosts
     depends_on:
+      init:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
-      app:
-        condition: service_healthy
-    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
     restart: unless-stopped
     stop_grace_period: 60s
 
   scheduler:
-    build: *app-build
+    image: *app-image
     logging: *default-logging
-    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    user: "33:33"
     env_file: .env
     environment: *app-env
     volumes: *app-volumes
     extra_hosts: *app-extra-hosts
     depends_on:
+      init:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
-      app:
-        condition: service_healthy
-    command: php artisan schedule:work
+    command: ["php", "artisan", "schedule:work"]
     restart: unless-stopped
     stop_grace_period: 30s
 
-  vite:
-    build:
-      context: .
-      target: vite
-      args:
-        COMPOSER_DEV: "1"
+  nginx:
+    image: *nginx-image
     logging: *default-logging
-    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
     environment:
-      APP_URL: ${APP_URL:-http://localhost:8000}
-      VITE_CACHE_DIR: /tmp/vite
-      VITE_ORIGIN: ${VITE_ORIGIN:-http://localhost:5173}
-      VITE_HMR_HOST: ${VITE_HMR_HOST:-localhost}
+      SERVER_NAME: ${SERVER_NAME:-live.polisihebat.org}
+      HLS_PROXY_PREFIX: ${HLS_PROXY_PREFIX:-}
+      HLS_PROXY_UPSTREAM: ${HLS_PROXY_UPSTREAM:-}
     volumes:
-      - ./resources:/app/resources
-      - ./public:/app/public
-      - ./app:/app/app:ro
-      - ./vite.config.js:/app/vite.config.js:ro
-      - ./package.json:/app/package.json:ro
+      - ./docker/nginx/templates/https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./docker/certbot/www:/var/www/certbot:ro
+      - ${CERTBOT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
+      - storage:/var/www/html/storage:ro
     ports:
-      - "5173:5173"
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      app:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/@vite/client').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+      test: ["CMD-SHELL", "curl -fsSk https://127.0.0.1/up >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
       start_period: 10s
     restart: unless-stopped
 
@@ -158,13 +158,11 @@ services:
     image: postgres:15-alpine
     logging: *default-logging
     environment:
-      POSTGRES_DB: ${DB_DATABASE:-cctv_monitoring}
-      POSTGRES_USER: ${DB_USERNAME:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
-    ports:
-      - "127.0.0.1:5431:5432"
+      POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in .env}
+      POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
-      - pgdata_dev:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
@@ -173,14 +171,7 @@ services:
       start_period: 5s
     restart: unless-stopped
 
-  mailpit:
-    image: axllent/mailpit:latest
-    logging: *default-logging
-    ports:
-      - "127.0.0.1:8025:8025"
-    environment:
-      MP_MAX_MESSAGES: 500
-    restart: unless-stopped
-
 volumes:
-  pgdata_dev:
+  pgdata:
+  storage:
+  bootstrap_cache:
