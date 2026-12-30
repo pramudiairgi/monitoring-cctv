@@ -1370,20 +1370,36 @@ body.fs-idle .camera-cell.fullscreen .fullscreen-close {
 .camera-grid.scroll-feed {
     overflow-y: auto;
     align-content: start;
+    /* Responsive columns: 2 on mobile, 3 on tablet, 4 on desktop */
+    grid-template-columns: repeat(2, 1fr);
 }
 
-.camera-grid.scroll-feed .camera-cell {
-    aspect-ratio: 16 / 9;
-    min-height: 120px;
+/* Tablet landscape (768px–1100px): 3 columns */
+@media (min-width: 768px) and (max-width: 1100px) and (orientation: landscape) {
+    .camera-grid.scroll-feed {
+        grid-template-columns: repeat(3, 1fr);
+    }
 }
 
-.camera-grid.scroll-feed .camera-cell video {
-    position: absolute;
-    inset: 0;
+/* Desktop landscape: 4 columns */
+@media (min-width: 1100px) and (orientation: landscape) {
+    .camera-grid.scroll-feed {
+        grid-template-columns: repeat(4, 1fr);
+    }
 }
 
-/* Chrome ramping + konten sel padat untuk lanskap pendek */
+/* Mobile landscape (max-height: 500px): Ultra-compact mode */
 @media (max-height: 500px) and (orientation: landscape) {
+    /* Hide dock to maximize vertical space */
+    #dock-wrapper {
+        display: none !important;
+    }
+
+    /* Remove grid bottom padding since dock is hidden */
+    .camera-grid {
+        padding-bottom: 0;
+    }
+
     .placeholder-caption {
         display: none;
     }
@@ -1406,8 +1422,14 @@ body.fs-idle .camera-cell.fullscreen .fullscreen-close {
         width: 16px;
         height: 16px;
     }
+
+    /* Taller cells since more vertical space available */
+    .camera-grid.scroll-feed .camera-cell {
+        min-height: 160px;
+    }
 }
 
+/* Reduced motion for scroll-feed */
 @media (prefers-reduced-motion: reduce) {
     .camera-grid.scroll-feed {
         scroll-behavior: auto;
@@ -2461,4 +2483,42 @@ body.sheet-open #camera-grid {
     .pop-card {
         transition: none;
     }
+}
+
+/* Dock top glow — neon at puncak curve */
+.dock-bg::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: var(--hill-w);
+    height: calc(var(--hill-lift) * 1.5);
+    background: radial-gradient(ellipse at center top,
+        rgba(0, 188, 212, 0.55) 0%,
+        rgba(0, 188, 212, 0.25) 40%,
+        transparent 75%);
+    filter: blur(32px);
+    opacity: 0.7;
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* Popup/filter sheet bottom glow — neon at puncak valley */
+.filter-sheet-clip::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(92vw, 400px);
+    height: 48px;
+    background: radial-gradient(ellipse at center bottom,
+        rgba(0, 188, 212, 0.55) 0%,
+        rgba(0, 188, 212, 0.25) 40%,
+        transparent 75%);
+    filter: blur(32px);
+    opacity: 0.7;
+    pointer-events: none;
+    z-index: -1;
 }
